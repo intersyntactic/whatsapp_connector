@@ -1,11 +1,12 @@
 name: whatsapp_connector
 description: >
-  The workspace of WhatsApp's connector: is_whatsapp_relay, resolved into
-  one lock.
+  The workspace of WhatsApp's connector: is_whatsapp_relay and
+  is_whatsapp_posting, resolved into one lock.
 publish_to: none
 
 environment:
   sdk: ^3.13.0
 
 workspace:
+  - packages/posting
   - packages/relay
