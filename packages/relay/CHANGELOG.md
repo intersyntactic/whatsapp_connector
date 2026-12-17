@@ -3,6 +3,17 @@
 From 0.9.0 this is is_whatsapp_relay, tagged `is_whatsapp_relay-vX.Y.Z`
 (annotated) on main and not published: infra builds it from the tag.
 
+## 0.10.0
+
+- Each message now names where a post to its conversation goes, an
+  is_whatsapp_posting endpoint from the business number it came to: a group
+  to the group, a one-to-one chat to the sender's phone number, Meta's
+  `from`. A sender with no digits-only phone number (a username user, or
+  anything malformed in `from`) has no endpoint, so a post there is refused;
+  a user id is never a recipient.
+- `PhoneNumberId` and `GroupId` are is_whatsapp_posting's, re-exported here;
+  `InboundMessage.fromPhone` is new.
+
 ## 0.9.0
 
 - Renamed from is_whatsapp_connector to is_whatsapp_relay, now the relay

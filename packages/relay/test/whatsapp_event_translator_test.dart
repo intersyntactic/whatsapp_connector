@@ -37,8 +37,6 @@ void main() {
     expect(said.addressedTo?.value, 'whatsapp:number:$ourPhoneId');
     expect(said.conversationKind, ConversationKind.groupChat);
     expect(said.forTheAgent, WhetherForTheAgent.notKnown);
-    // No posting half draws WhatsApp's nested message body yet.
-    expect(said.postEndpoint, isNull);
     expect(said.key.value, 'wamid.A');
     expect(said.node.author.value, 'whatsapp:user:AU.1234567890123456789');
     expect(said.node.source.value, 'wamid.A');
@@ -58,6 +56,69 @@ void main() {
     );
     expect(said.conversationKind, ConversationKind.oneToOne);
     expect(said.forTheAgent, WhetherForTheAgent.everyMessageHereIsForTheAgent);
+  });
+
+  group('where a post to the conversation goes', () {
+    String urlOf(PostsWithPinnedBodyFields to) =>
+        '${to.origin}${to.path.value}';
+    final messages = 'https://graph.facebook.com/v27.0/$ourPhoneId/messages';
+
+    PostsWithPinnedBodyFields? endpointOf(Map<String, Object?> change) =>
+        switch (saidOf(translated(webhookBody([change])).single).postEndpoint) {
+          final PostsWithPinnedBodyFields to => to,
+          null => null,
+          final other => fail('not a pinned-body endpoint: $other'),
+        };
+
+    test('a group\'s posts go to the group, from the number it came to', () {
+      final to = endpointOf(textMessageChange(id: 'wamid.A'))!;
+      expect(urlOf(to), messages);
+      expect(to.pinned.postBody(PostText.parse('x')!).asUncheckedMap(), {
+        'messaging_product': 'whatsapp',
+        'recipient_type': 'group',
+        'to': groupId,
+        'type': 'text',
+        'text': 'x',
+      });
+    });
+
+    test('a one-to-one chat\'s posts go to the sender\'s phone number', () {
+      final to = endpointOf(textMessageChange(id: 'wamid.A', inGroup: false))!;
+      expect(urlOf(to), messages);
+      expect(to.pinned.postBody(PostText.parse('x')!).asUncheckedMap(), {
+        'messaging_product': 'whatsapp',
+        'recipient_type': 'individual',
+        'to': '61400000000',
+        'type': 'text',
+        'text': 'x',
+      });
+    });
+
+    test('a sender with no phone number has no endpoint, never their user '
+        'id', () {
+      expect(
+        endpointOf(
+          textMessageChange(id: 'wamid.A', inGroup: false, from: null),
+        ),
+        isNull,
+      );
+    });
+
+    for (final from in [
+      'AU.1234567890123456789',
+      '+61400000000',
+      '61 400 000 000',
+      'not a number',
+    ]) {
+      test('a `from` of "$from" gives no endpoint', () {
+        expect(
+          endpointOf(
+            textMessageChange(id: 'wamid.A', inGroup: false, from: from),
+          ),
+          isNull,
+        );
+      });
+    }
   });
 
   test('whether a person said it is not known', () {

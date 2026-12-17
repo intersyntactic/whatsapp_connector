@@ -3,7 +3,7 @@ description: >
   WhatsApp's relay for Meta's Cloud API: the check of each webhook POST's
   X-Hub-Signature-256 and business number, the translator that says what
   each message in it is, and the whatsapp-relay program that runs them.
-version: 0.9.0
+version: 0.10.0
 repository: https://github.com/intersyntactic/whatsapp_connector
 publish_to: none
 resolution: workspace
@@ -21,6 +21,7 @@ dependencies:
   is_node_vocabulary: ^0.1.0
   is_relay: ^0.23.0
   is_relayed_event_vocabulary: ^0.12.0
+  is_whatsapp_posting: ^0.1.0
 
 dev_dependencies:
   is_content_id: ^0.2.1
