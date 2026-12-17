@@ -15,7 +15,9 @@ described and never sent:
 - `WhatsAppPostRequests` splits a post into the `text` of each message, for
   the flight director to grant and a web request driver to sign and send.
   Each piece is at most 4096 UTF-16 code units, cut only between
-  characters, and is written as the JSON string `{"body":"<piece>"}`, which
+  characters, and a post becomes at most 10 messages (`maxMessages`); one
+  that would need more is drawn as none, which the flight director refuses.
+  Each piece is written as the JSON string `{"body":"<piece>"}`, which
   Meta reads the same as the object. That keeps the body flat:
 
   ```

@@ -73,6 +73,11 @@ final class WhatsAppPostRequests implements WritesPinnedBodyPostRequests {
   /// text message's body.
   static const piece = 4096;
 
+  /// The most messages one post becomes, as Teams' posting caps it. A post
+  /// that needs more is drawn as none, which the flight director refuses as
+  /// not fitting its endpoint.
+  static const maxMessages = 10;
+
   @override
   Set<({Origin origin, WebPath path})> get addresses => {
     (origin: graphOrigin, path: whatsAppMessagesPath(from)),
@@ -83,17 +88,21 @@ final class WhatsAppPostRequests implements WritesPinnedBodyPostRequests {
   /// [piece] limit counted on the piece, not on the JSON around it. The
   /// flight director puts each in a body with [to]'s pinned fields and
   /// nothing else. Whitespace at a cut is dropped, and a piece that
-  /// [PostText.parse] calls blank is not sent.
+  /// [PostText.parse] calls blank is not sent. More than [maxMessages]
+  /// pieces draw none.
   @override
   List<PostText> draw(
     PostsWithPinnedBodyFields to,
     TrajectoryId trajectory,
     PostContent content,
-  ) => [
-    for (final p in pieces(content))
-      // `{"body":…}` is never blank, so it always parses.
-      PostText.parse(jsonEncode({'body': p.value}))!,
-  ];
+  ) => switch (pieces(content)) {
+    final ps when ps.length > maxMessages => const [],
+    final ps => [
+      for (final p in ps)
+        // `{"body":…}` is never blank, so it always parses.
+        PostText.parse(jsonEncode({'body': p.value}))!,
+    ],
+  };
 
   /// [content]'s text as the pieces of each message, before each is put in
   /// its `{"body": …}`: [split]'s pieces, with the footer joined onto the

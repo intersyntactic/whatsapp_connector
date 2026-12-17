@@ -154,6 +154,23 @@ void main() {
     expect(rs.map(bodyOf), ['z' * 4094, family]);
   });
 
+  test('a post of exactly 10 messages is drawn whole', () {
+    final text = ('a' * 4096 + ' ') * 10;
+    final rs = draw(text);
+    expect(rs.length, WhatsAppPostRequests.maxMessages);
+    expect(rs.map(bodyOf).toSet(), {'a' * 4096});
+  });
+
+  test('a post that needs 11 messages is drawn as none', () {
+    final text = ('a' * 4096 + ' ') * 11;
+    expect(draw(text), isEmpty);
+  });
+
+  test('a footer that pushes a post past 10 messages draws none', () {
+    final text = ('a' * 4096 + ' ') * 10;
+    expect(draw(text, footer: 'model: x'), isEmpty);
+  });
+
   test('the footer ends the last message when it fits', () {
     final [r] = draw('done', footer: 'model: x');
     expect(bodyOf(r), 'done\n\nmodel: x');
