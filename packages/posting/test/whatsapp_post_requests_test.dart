@@ -59,6 +59,31 @@ void main() {
     );
   });
 
+  group('a person is named by phone number, digits only', () {
+    test('8 to 15 digits, not starting with 0, are a phone number', () {
+      for (final n in ['61400000', '61400000000', '123456789012345']) {
+        expect(WhatsAppPhoneNumber.parse(n)?.value, n, reason: n);
+      }
+    });
+
+    test('a user id, a +, spaces, letters or the wrong length are not', () {
+      for (final n in [
+        'AU.1234567890123456789',
+        'US.13491208655302741918',
+        '+61400000000',
+        '61 400 000 000',
+        '6140000000a',
+        '0400000000',
+        '6140000',
+        '1234567890123456',
+        '',
+        '61400000000\n',
+      ]) {
+        expect(WhatsAppPhoneNumber.parse(n), isNull, reason: n);
+      }
+    });
+  });
+
   test('a drawn piece is {"body": text}, and decodes back to it', () {
     final [r] = draw('the milk is on the list');
     expect(jsonDecode(r.value), {'body': 'the milk is on the list'});

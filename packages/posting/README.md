@@ -7,7 +7,11 @@ described and never sent:
   conversation goes: a POST to
   `https://graph.facebook.com/v27.0/<phone number id>/messages` whose body
   pins `messaging_product`, `recipient_type`, `to` and `type`, so no post can
-  reach another conversation.
+  reach another conversation. A person is named only by a
+  `WhatsAppPhoneNumber`, 8 to 15 digits and nothing else, never by a user
+  id: Meta strips non-digits from `to` and sends to the number that is
+  left, so `AU.1234567890123456789` would reach a stranger. A group is
+  named by its `GroupId`.
 - `WhatsAppPostRequests` splits a post into the `text` of each message, for
   the flight director to grant and a web request driver to sign and send.
   Each piece is at most 4096 UTF-16 code units, cut only between

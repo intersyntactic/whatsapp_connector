@@ -46,8 +46,12 @@ final class GroupId {
   String toString() => value;
 }
 
-/// A phone number as Meta writes a `wa_id`: country code and number, digits
-/// only. What `to` names when a post goes to one person.
+/// A phone number as Meta writes a `wa_id`: E.164 without the `+`, 8 to 15
+/// digits and nothing else. The only thing a post to one person can name
+/// as `to`. Meta strips every non-digit from `to` and sends to what is
+/// left, so a user id such as `AU.1234567890123456789` there would reach
+/// whoever owns the number its digits spell: anything but bare digits is
+/// refused here, before it can be a recipient.
 final class WhatsAppPhoneNumber {
   const WhatsAppPhoneNumber._(this.value);
 
@@ -56,7 +60,7 @@ final class WhatsAppPhoneNumber {
   static WhatsAppPhoneNumber? parse(String s) =>
       _digits.hasMatch(s) ? WhatsAppPhoneNumber._(s) : null;
 
-  static final _digits = RegExp(r'^[1-9][0-9]{5,14}$');
+  static final _digits = RegExp(r'^[1-9][0-9]{7,14}$');
 
   @override
   bool operator ==(Object other) =>

@@ -8,16 +8,20 @@ import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart'
 import 'whatsapp_ids.dart';
 import 'whatsapp_post_requests.dart';
 
-/// Who a post goes to: one person, by phone number, or a group.
+/// Who a post goes to: one person, by phone number, or a group. Never a
+/// user id: there is no recipient for one, since Meta would read its
+/// digits as a phone number.
 sealed class WhatsAppRecipient {
   const WhatsAppRecipient();
 }
 
+/// One person, by a [WhatsAppPhoneNumber], the only way to name them.
 final class ToPerson extends WhatsAppRecipient {
   const ToPerson(this.number);
   final WhatsAppPhoneNumber number;
 }
 
+/// A group, by its [GroupId], which Meta checks exists.
 final class ToGroup extends WhatsAppRecipient {
   const ToGroup(this.group);
   final GroupId group;
