@@ -4,7 +4,8 @@
 library;
 
 import 'package:checked_json/checked_json.dart' show JsonValue;
-import 'package:is_conversation_vocabulary/post_endpoint.dart' show PostShape;
+import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart'
+    show PostShape;
 import 'package:is_web_request_vocabulary/is_web_request_vocabulary.dart'
     show
         CreationReadingRule,

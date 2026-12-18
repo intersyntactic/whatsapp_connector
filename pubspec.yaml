@@ -14,6 +14,6 @@ workspace:
 
 # is_relayed_event_vocabulary 0.12 and is_relay 0.23 still ask for
 # is_conversation_vocabulary ^0.14.0. Remove this when both release on
-# ^0.15.0; nothing tagged from this workspace may carry it.
+# ^0.15.1; nothing tagged from this workspace may carry it.
 dependency_overrides:
-  is_conversation_vocabulary: 0.15.0
+  is_conversation_vocabulary: 0.15.1

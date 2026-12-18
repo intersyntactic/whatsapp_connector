@@ -25,7 +25,8 @@ import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart'
         TemplateNode,
         TextNode,
         TrajectoryNode,
-        WhyNotDrawn;
+        WhyNotDrawn,
+        withLineFeeds;
 import 'package:is_node_vocabulary/is_node_vocabulary.dart'
     show EntryId, TrajectoryId;
 
@@ -77,7 +78,7 @@ AnswerToPostGrant drawWhatsAppPost({
   final table = _escaper(shape.escapeTables[slot.escape]!); // resolved by of
   final pieces = <String>[];
   for (final source in [content.text, ?content.footer]) {
-    final cut = _cut(_withLineFeeds(source.value), slot.maxLength, table);
+    final cut = _cut(withLineFeeds(source.value), slot.maxLength, table);
     if (cut == null) return refuse(WhyNotDrawn.tooLong);
     pieces.addAll(cut);
   }
@@ -152,11 +153,6 @@ Object? _fill(PostShape shape, BodyNode node, _Filling f) => switch (node) {
   TemplateNode(:final name) => _fill(shape, shape.templates[name]!, f),
   ListNode() => null,
 };
-
-/// [text] with each `\r\n` and lone `\r` as `\n`, as the flight director
-/// reads the approved text before comparing.
-String _withLineFeeds(String text) =>
-    text.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
 
 /// An escape table as a function on text, and the escaped length of each
 /// character.
