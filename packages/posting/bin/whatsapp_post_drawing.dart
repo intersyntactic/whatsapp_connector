@@ -1,17 +1,23 @@
-/// One post drawn for WhatsApp, as the text of each Cloud API message that
-/// would make it. It sends and proposes nothing itself: the flight director
-/// builds each request from the endpoint's pinned fields and one piece.
+/// WhatsApp's post drawing, by hand: until the flight director's allow entry
+/// has a wire form, nothing reads the logbook for grants, so this prints what
+/// the drawing program will answer.
 ///
-///     whatsapp-post-drawing --post-endpoint JSON --trajectory HEX < text
+///     whatsapp-post-drawing shape [--link-previews]
+///     whatsapp-post-drawing draw < request
 ///
-/// reads the post's text, UTF-8, on stdin, and prints the pieces as one
-/// JSON array of is_conversation_vocabulary's encodePostText, in posting
-/// order, on stdout: [WhatsAppPostRequests]' draw. The post endpoint is the
-/// one the logbook recorded for the conversation, as
-/// is_conversation_vocabulary's encodePostEndpoint writes it, and must be a
-/// Cloud API messages address. No footer is added.
+/// `shape` prints the candidate post shape's JSON, link previews off unless
+/// asked for, as a rules file would hold it for sign-off.
 ///
-/// Exit: 0 printed; 64 usage; 65 stdin not usable. On a nonzero exit
+/// `draw` reads one JSON object on stdin,
+///
+///     {"shape": <post shape>, "to": <post endpoint>,
+///      "trajectory": <hex>, "post": <entry id hex>,
+///      "content": <post content>}
+///
+/// each as is_conversation_vocabulary writes it, and prints the answer,
+/// a drawn post or a refusal to draw, as `AnswerToPostGrant.toJson` writes it.
+///
+/// Exit: 0 printed; 64 usage; 65 stdin not a request. On a nonzero exit
 /// nothing is printed on stdout.
 library;
 
@@ -20,18 +26,14 @@ import 'dart:io';
 
 import 'package:checked_json/checked_json.dart' show JsonValue;
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart'
-    show
-        PostContent,
-        PostText,
-        PostsWithPinnedBodyFields,
-        decodePostEndpoint,
-        encodePostText;
-import 'package:is_node_vocabulary/is_node_vocabulary.dart' show TrajectoryId;
-import 'package:is_whatsapp_posting/is_whatsapp_posting.dart'
-    show WhatsAppPostRequests;
+    show PostShape, decodePostContent, decodePostEndpoint;
+import 'package:is_node_vocabulary/is_node_vocabulary.dart'
+    show EntryId, TrajectoryId;
+import 'package:is_whatsapp_posting/is_whatsapp_posting.dart';
 
 const usage =
-    'usage: whatsapp-post-drawing --post-endpoint JSON --trajectory HEX < text';
+    'usage: whatsapp-post-drawing shape [--link-previews]\n'
+    '       whatsapp-post-drawing draw < request';
 
 // exitCode, not exit(): the VM then exits after stdout has flushed.
 Future<void> main(List<String> args) async =>
@@ -44,54 +46,26 @@ Future<int> run(
   required StringSink out,
   required StringSink err,
 }) async {
-  const known = {'--post-endpoint', '--trajectory'};
-  final options = <String, String>{};
-  for (var i = 0; i < args.length; i += 2) {
-    // wire-ok: command-line flags, read once here.
-    if (!known.contains(args[i]) || i + 1 >= args.length) {
-      err.writeln(
-        'whatsapp-post-drawing: unknown or valueless ${args[i]}\n$usage',
-      );
+  switch (args) {
+    case ['shape']:
+      out.write(jsonEncode(whatsAppCloudShapeJson()));
+      return 0;
+    case ['shape', '--link-previews']:
+      out.write(jsonEncode(whatsAppCloudShapeJson(linkPreviews: true)));
+      return 0;
+    case ['draw']:
+      return _draw(input, out, err);
+    default:
+      err.writeln(usage);
       return 64;
-    }
-    if (options.containsKey(args[i])) {
-      err.writeln('whatsapp-post-drawing: ${args[i]} given twice\n$usage');
-      return 64;
-    }
-    options[args[i]] = args[i + 1];
   }
+}
 
-  final PostsWithPinnedBodyFields to;
-  final WhatsAppPostRequests writer;
-  try {
-    final endpoint = decodePostEndpoint(
-      JsonValue.decode(options['--post-endpoint'] ?? ''),
-    );
-    final found = endpoint is PostsWithPinnedBodyFields
-        ? WhatsAppPostRequests.forEndpoint(endpoint)
-        : null;
-    if (endpoint is! PostsWithPinnedBodyFields || found == null) {
-      err.writeln(
-        'whatsapp-post-drawing: --post-endpoint is not a WhatsApp '
-        'conversation\n$usage',
-      );
-      return 64;
-    }
-    to = endpoint;
-    writer = found;
-  } on FormatException catch (e) {
-    err.writeln('whatsapp-post-drawing: --post-endpoint: ${e.message}\n$usage');
-    return 64;
-  }
-  final trajectory = TrajectoryId.parse(options['--trajectory'] ?? '');
-  if (trajectory == null) {
-    err.writeln(
-      'whatsapp-post-drawing: --trajectory is needed, a TrajectoryId in '
-      'lower-case hex\n$usage',
-    );
-    return 64;
-  }
-
+Future<int> _draw(
+  Stream<List<int>> input,
+  StringSink out,
+  StringSink err,
+) async {
   final String raw;
   try {
     raw = await input.transform(const Utf8Decoder()).join();
@@ -99,12 +73,26 @@ Future<int> run(
     err.writeln('whatsapp-post-drawing: stdin is not UTF-8');
     return 65;
   }
-  final text = PostText.parse(raw);
-  if (text == null) {
-    err.writeln('whatsapp-post-drawing: nothing to say on stdin');
+  try {
+    final answer = JsonValue.decode(raw).asObject().strictly(
+      (r) => drawWhatsAppPost(
+        shape: PostShape.fromJson(r.value('shape')),
+        to: decodePostEndpoint(r.value('to')),
+        trajectory: _parsed(r.value('trajectory'), TrajectoryId.parse),
+        post: _parsed(r.value('post'), EntryId.parse),
+        content: decodePostContent(r.value('content')),
+      ),
+    );
+    out.write(jsonEncode(answer.toJson()));
+    return 0;
+  } on FormatException catch (e) {
+    // A JsonFieldException is one, naming the path to the fault.
+    err.writeln('whatsapp-post-drawing: stdin: ${e.message}');
     return 65;
   }
-  final pieces = writer.draw(to, trajectory, PostContent(text: text));
-  out.write(jsonEncode([for (final p in pieces) encodePostText(p)]));
-  return 0;
 }
+
+/// [json]'s string read by [parse]; a [FormatException] when it isn't one.
+T _parsed<T>(JsonValue json, T? Function(String) parse) =>
+    parse(json.asString()) ??
+    (throw FormatException('${json.path} is not a lower-case hex id'));

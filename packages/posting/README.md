@@ -1,36 +1,47 @@
 # is_whatsapp_posting
 
 How the agent's posts reach people in WhatsApp through Meta's Cloud API,
-described and never sent:
+drawn as data and never sent. Nothing here holds a Meta token or opens a
+connection: the flight director checks what is drawn, and the web request
+driver signs and sends it.
 
-- `whatsAppPostEndpoint(from, recipient)` is where a post to one
-  conversation goes: a POST to
-  `https://graph.facebook.com/v27.0/<phone number id>/messages` whose body
-  pins `messaging_product`, `recipient_type`, `to` and `type`, so no post can
-  reach another conversation. A person is named only by a
-  `WhatsAppPhoneNumber`, 8 to 15 digits and nothing else, never by a user
-  id: Meta strips non-digits from `to` and sends to the number that is
-  left, so `AU.1234567890123456789` would reach a stranger. A group is
-  named by its `GroupId`.
-- `WhatsAppPostRequests` splits a post into the `text` of each message, for
-  the flight director to grant and a web request driver to sign and send.
-  Each piece is at most 4096 UTF-16 code units, cut only between
-  characters, and a post becomes at most 10 messages (`maxMessages`); one
-  that would need more is drawn as none, which the flight director refuses.
-  Each piece is written as the JSON string `{"body":"<piece>"}`, which
-  Meta reads the same as the object. That keeps the body flat:
+- `whatsAppCloudShape` is WhatsApp's post shape (is_conversation_vocabulary
+  0.15's `PostShape`), the candidate for Nick to sign off into an agency's
+  rules. Every request is a POST to
+  `https://graph.facebook.com/v27.0/<phone_number_id>/messages` with exactly
+  this body:
 
   ```
-  {"messaging_product":"whatsapp","recipient_type":"group","to":"<group id>",
-   "type":"text","text":"{\"body\":\"<piece>\"}"}
+  {"messaging_product": "whatsapp", "recipient_type": <pinned>,
+   "to": <pinned>, "type": "text",
+   "text": {"body": <text>, "preview_url": false}}
   ```
 
-  Its `readingRule` reads `messages[0].id` as the message posted, and a
-  400, 401, 403, 404 or 429 as posted nothing.
-- The program `whatsapp-post-drawing` prints those pieces for a post read
-  from stdin.
+  The text is unescaped (JSON's own escaping is the wire's), at most 4096
+  UTF-16 code units and never empty; a post is at most 10 messages. The
+  pinned values come from the relay's vouched admission (see
+  is_whatsapp_vocabulary), never from this program, so it can't aim a post at
+  another conversation. A 2xx names the message at `messages[0].id`; a 400,
+  401, 403, 404 or 429 means nothing was created. `whatsAppCloudShapeJson(
+  linkPreviews: true)` is the variant with link previews on, for an agency
+  that wants them.
+- `drawWhatsAppPost` answers a granted post: a `DrawnPost` with one body per
+  message, or a `RefusedToDraw`, `too-long` past the shape's message limit,
+  `unknown-shape` for a shape or endpoint it can't draw for. It draws
+  generically from the shape the grant carries, so a variant signed off
+  later draws the same: literals as they are, pins from the endpoint, the one
+  text slot escaped by its table. Text and footer are cut separately, the
+  footer always its own message, so every slot is a contiguous run of one of
+  them, as the flight director checks. A long text is cut only between
+  grapheme clusters, at the last whitespace past halfway when there is one.
+- The program `whatsapp-post-drawing` prints the candidate shape (`shape`)
+  and draws one post by hand (`draw`, one JSON request on stdin).
 
-It holds no Meta token: the web request driver's sign-in does. It is part of
+**Not built yet: the loop that reads grants from the logbook.** The flight
+director's allow entry, which carries the whole shape, has no wire form yet.
+When it does, a program reads each grant, calls `drawWhatsAppPost`, and
+writes the answer back.
+
+It is part of
 [whatsapp_connector](https://github.com/intersyntactic/whatsapp_connector),
-not published, and taken by the flight director as a git dependency on its
-tag.
+not published.
