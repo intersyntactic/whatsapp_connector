@@ -6,7 +6,8 @@ means, so it can start or join a conversation with an agent.
 
 A connector knows one outside platform and is named for it alone. This one
 has a relay, which takes Meta's webhooks in, and a posting half, which draws
-the agent's posts for the flight director to send. It sends nothing itself.
+the agent's posts as request bodies for the flight director to check against
+WhatsApp's signed-off post shape. It sends nothing itself.
 The linked-device route is still to be built; its earlier code can be read
 at the tag `is_whatsapp_connector-v0.8.0`.
 
@@ -26,8 +27,9 @@ they resolve together into one `pubspec.lock`.
 
 | Package | Folder | Holds |
 |---|---|---|
-| `is_whatsapp_posting` | `packages/posting` | `WhatsAppPostRequests`, also run as the `whatsapp-post-drawing` program: a granted post split into the `text` of each Cloud API message, and the rule that says which of Meta's answers mean it posted; and `whatsAppPostEndpoint`, where a post to one conversation goes. [Its README](packages/posting/README.md). |
+| `is_whatsapp_posting` | `packages/posting` | `whatsAppCloudShape`, WhatsApp's post shape as data for sign-off, and `drawWhatsAppPost`, also run as the `whatsapp-post-drawing` program: a granted post drawn into the body of each Cloud API request, or a refusal to draw it. Reading grants from the logbook is not built yet. [Its README](packages/posting/README.md). |
 | `is_whatsapp_relay` | `packages/relay` | The `whatsapp-relay` program, the public entry point for Meta's webhooks: each POST's signature and business number checked, its bytes parsed, and `WhatsAppEventTranslator` saying what each message in it is. [Its README](packages/relay/README.md) says how to run it. |
+| `is_whatsapp_vocabulary` | `packages/vocabulary` | What the relay and the posting half agree on: the ids a post is addressed by, and `whatsAppPostEndpoint`, the values a conversation's posts pin. [Its README](packages/vocabulary/README.md). |
 
 ## The linked-device route can get a WhatsApp account banned
 
@@ -45,4 +47,6 @@ official Business API, governed by Meta's business terms instead.
 dart pub get
 dart analyze --fatal-infos
 (cd packages/relay && dart test && dart run tool/mutate.dart)
+(cd packages/posting && dart test)
+(cd packages/vocabulary && dart test)
 ```
