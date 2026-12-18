@@ -59,38 +59,30 @@ void main() {
   });
 
   group('where a post to the conversation goes', () {
-    String urlOf(PostsWithPinnedBodyFields to) =>
-        '${to.origin}${to.path.value}';
-    final messages = 'https://graph.facebook.com/v27.0/$ourPhoneId/messages';
+    PostEndpoint? endpointOf(Map<String, Object?> change) =>
+        saidOf(translated(webhookBody([change])).single).postEndpoint;
 
-    PostsWithPinnedBodyFields? endpointOf(Map<String, Object?> change) =>
-        switch (saidOf(translated(webhookBody([change])).single).postEndpoint) {
-          final PostsWithPinnedBodyFields to => to,
-          null => null,
-          final other => fail('not a pinned-body endpoint: $other'),
-        };
+    Map<String, String> pinsOf(PostEndpoint to) => {
+      for (final (name, value) in to.pins) name.value: value,
+    };
 
     test('a group\'s posts go to the group, from the number it came to', () {
       final to = endpointOf(textMessageChange(id: 'wamid.A'))!;
-      expect(urlOf(to), messages);
-      expect(to.pinned.postBody(PostText.parse('x')!).asUncheckedMap(), {
-        'messaging_product': 'whatsapp',
+      expect(to.platform, AddressSource.whatsapp);
+      expect(pinsOf(to), {
+        'phone_number_id': ourPhoneId,
         'recipient_type': 'group',
         'to': groupId,
-        'type': 'text',
-        'text': 'x',
       });
     });
 
     test('a one-to-one chat\'s posts go to the sender\'s phone number', () {
       final to = endpointOf(textMessageChange(id: 'wamid.A', inGroup: false))!;
-      expect(urlOf(to), messages);
-      expect(to.pinned.postBody(PostText.parse('x')!).asUncheckedMap(), {
-        'messaging_product': 'whatsapp',
+      expect(to.platform, AddressSource.whatsapp);
+      expect(pinsOf(to), {
+        'phone_number_id': ourPhoneId,
         'recipient_type': 'individual',
         'to': '61400000000',
-        'type': 'text',
-        'text': 'x',
       });
     });
 
