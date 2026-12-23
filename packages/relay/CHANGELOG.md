@@ -1,9 +1,11 @@
 # Changelog
 
 Tagged `is_whatsapp_relay-vX.Y.Z` (annotated) on main and not
-published: infra builds it from the tag.
+published: infra builds it from the tag. Versions start at 0.10.0 because
+`is_whatsapp_relay-v0.9.0` and earlier, tagged in whatsapp_business_connector,
+name the Cloud API relay, now `is_whatsapp_business_relay`.
 
-## 0.1.0
+## 0.10.0
 
 - A linked device logged in with whatsapp_client, recording each message it
   receives as one `whatsapp-linked-event` entry before it is acknowledged,
