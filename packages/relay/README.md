@@ -32,17 +32,14 @@ spare number, never your own.
 - A text someone else sent is something said. In a one-to-one chat it is
   always for the agent; in a group it is when it mentions the account or
   quotes a message the account sent. A one-to-one chat is named by the
-  other person's LID, so one person is one chat whichever form WhatsApp
-  names them by.
-- A message the phone sends on, when this device couldn't read the
-  original, names people by one form only. The session learns which phone
-  number goes with which LID from every message that gives both. For a
-  number with no pair known, it asks WhatsApp for the LID before recording
-  (a user lookup, never a send), and records the message under the LID.
-  The pairs are kept in memory and learned again after a restart. A lookup
-  that fails, finds nothing or takes over 5 seconds leaves the message under
-  the phone number, and since the logbook is only ever added to, it is never
-  corrected afterwards.
+  other person's LID when the message gives it, else by their phone number.
+- An entry's address and key come from the message alone, never from what
+  the session learned from other messages or asked WhatsApp, so a message
+  handed over again is admitted once. A message the phone sends on, when
+  this device couldn't read the original, names people by one form only,
+  so it can land under a phone number while the same person's other
+  messages land under their LID; joining the two is the docking station's
+  question, not the relay's.
 - A quote that names the account is for the agent, but its author is
   recorded as unknown and its quoted words are dropped: they come from the
   quoting client, which can be anyone's, so they are never put down as the

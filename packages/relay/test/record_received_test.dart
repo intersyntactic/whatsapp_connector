@@ -75,20 +75,11 @@ void main() {
   setUp(() async => logbook = await _Logbook.start());
   tearDown(() => logbook.stop());
 
-  Future<void> Function(ReceivedMessage) deliver({
-    LooksUpLids lookUpLids = _lookUpNothing,
-  }) => recordReceived(
+  Future<void> Function(ReceivedMessage) deliver() => recordReceived(
     account: ours,
     write: LogbookWriter(logbook.path).write,
-    lookUpLids: lookUpLids,
     now: () => DateTime.utc(2026, 12, 18, 6, 45),
   );
-
-  /// The last entry's delivery, as JSON.
-  Object? lastDelivery() {
-    final body = logbook.entries.last.$2;
-    return jsonDecode(utf8.decode(body.sublist(body.indexOf(0x0a) + 1)));
-  }
 
   test('records a message as one whatsapp-linked-event entry, translated, '
       'its delivery after the head', () async {
@@ -121,134 +112,26 @@ void main() {
     });
   }
 
-  test('a message the phone sends by phone number alone is recorded under the '
-      'LID an earlier message paired it with', () async {
+  test('a message handed over again records the same entry, even after '
+      'another message paired its phone number with a LID', () async {
     final record = deliver();
+    final byPhoneAlone = received(
+      id: '3EB0AAAAAAAAAAAAAAA2',
+      chat: theirPhone,
+      sender: theirPhone,
+    );
+    await record(byPhoneAlone);
     await record(
       received(
         id: '3EB0AAAAAAAAAAAAAAA1',
         chat: theirPhone,
         chatInOtherForm: theirLid,
-      ),
-    );
-    await record(
-      received(
-        id: '3EB0AAAAAAAAAAAAAAA2',
-        chat: theirPhone,
         sender: theirPhone,
+        senderInOtherForm: theirLid,
       ),
     );
-    final second = jsonDecode(
-      utf8.decode(
-        logbook.entries.last.$2.sublist(
-          logbook.entries.last.$2.indexOf(0x0a) + 1,
-        ),
-      ),
-    );
-    expect(second, containsPair('chatInOtherForm', theirLid));
-    expect(second, containsPair('senderInOtherForm', theirLid));
-  });
-
-  group('a message the phone sends by phone number alone, with no pair '
-      'known', () {
-    ReceivedMessage fromPhone() => received(
-      id: '3EB0AAAAAAAAAAAAAAA3',
-      chat: theirPhone,
-      sender: ourPhone,
-      fromThisAccount: true,
-    );
-
-    test('is recorded under the LID a lookup finds, and the pair is kept, '
-        'so the next message asks nothing', () async {
-      final asked = <List<UserAtServerJid>>[];
-      final record = deliver(
-        lookUpLids: lidsLookedUpWith((lookup, users) async {
-          asked.add(users);
-          expect(lookup, UserSyncLookup.userInfo);
-          return [
-            (user: _jid(theirPhone), devices: const [], lid: _jid(theirLid)),
-          ];
-        }),
-      );
-      await record(fromPhone());
-      expect(lastDelivery(), containsPair('chatInOtherForm', theirLid));
-      expect(lastDelivery(), containsPair('senderInOtherForm', ourLid));
-      await record(fromPhone());
-      expect(asked, [
-        [_jid(theirPhone)],
-      ]);
-    });
-
-    test(
-      'asks nothing when the stanza or an earlier message gave the pair',
-      () async {
-        var asked = 0;
-        final record = deliver(
-          lookUpLids: (phoneNumbers) async {
-            asked++;
-            return const {};
-          },
-        );
-        await record(received(chat: theirPhone, chatInOtherForm: theirLid));
-        await record(received(chat: theirPhone, sender: theirPhone));
-        expect(asked, 0);
-        expect(lastDelivery(), containsPair('senderInOtherForm', theirLid));
-      },
-    );
-
-    for (final (name, LooksUpUsers lookUpUsers) in [
-      (
-        'times out in the client',
-        (lookup, users) async => throw const InfoQueryTimedOut(IqId('any-id')),
-      ),
-      (
-        'goes unanswered',
-        (lookup, users) async =>
-            throw const InfoQueryUnanswered(IqId('any-id')),
-      ),
-      (
-        'loses its connection',
-        (lookup, users) async =>
-            throw const SocketException('connection dropped'),
-      ),
-      (
-        'finds no LID',
-        (lookup, users) async => [
-          (user: _jid(theirPhone), devices: const <DeviceJid>[], lid: null),
-        ],
-      ),
-      ('answers for no one', (lookup, users) async => const []),
-    ]) {
-      test(
-        'is recorded under the phone number when the lookup $name',
-        () async {
-          await deliver(lookUpLids: lidsLookedUpWith(lookUpUsers))(fromPhone());
-          expect(lastDelivery(), isNot(contains('chatInOtherForm')));
-          expect(lastDelivery(), containsPair('chat', theirPhone));
-        },
-      );
-    }
-
-    test('is recorded under the phone number when the lookup never answers, '
-        'once the timeout passes', () async {
-      final never = Completer<List<UserSyncEntry>>();
-      await deliver(
-        lookUpLids: lidsLookedUpWith(
-          (lookup, users) => never.future,
-          timeout: const Duration(milliseconds: 20),
-        ),
-      )(fromPhone());
-      expect(lastDelivery(), isNot(contains('chatInOtherForm')));
-      expect(logbook.entries, hasLength(1));
-    });
+    await record(byPhoneAlone);
+    expect(logbook.entries, hasLength(3));
+    expect(logbook.entries.last.$2, logbook.entries.first.$2);
   });
 }
-
-Future<Map<UserAtServerJid, UserAtServerJid>> _lookUpNothing(
-  List<UserAtServerJid> phoneNumbers,
-) async => const {};
-
-UserAtServerJid _jid(String text) => switch (Jid.parse(text)) {
-  final UserAtServerJid jid => jid,
-  final other => throw ArgumentError.value(other, 'text'),
-};

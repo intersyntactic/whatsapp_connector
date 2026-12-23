@@ -14,7 +14,6 @@ import 'package:checked_json/checked_json.dart';
 import 'package:whatsapp_client/whatsapp_client.dart';
 
 import 'linked_content.dart';
-import 'lid_pairs.dart';
 
 /// Text as WhatsApp sent it, an address or an id, made safe to record:
 /// any character outside printable ASCII, and `%`, is written as `%XX` of
@@ -88,28 +87,25 @@ final class LinkedDelivery {
     required this.content,
   });
 
-  /// [message] as received by the account at [account].
-  ///
-  /// A form the stanza didn't give comes from [pairs] when it is known, so
-  /// a message the phone sent, which names people by one form only, is
-  /// still recorded under their LID.
+  /// [message] as received by the account at [account], from what the
+  /// message carries alone: nothing the session learned from other messages
+  /// goes in, so the same message always records the same.
   factory LinkedDelivery.of(
     ReceivedMessage message,
-    AccountAddresses account, {
-    LidPairs? pairs,
-  }) => LinkedDelivery._(
+    AccountAddresses account,
+  ) => LinkedDelivery._(
     accountPhoneNumber: account.phoneNumber,
     accountLid: account.lid,
     id: WireText.of(message.id.value),
     chat: WireText.ofJid(message.chat),
     chatInOtherForm: switch (message.chatInOtherForm) {
       final jid? => WireText.ofJid(jid),
-      null => pairs?.otherFormOf(message.chat),
+      null => null,
     },
     sender: WireText.ofJid(message.sender),
     senderInOtherForm: switch (message.senderInOtherForm) {
       final jid? => WireText.ofJid(jid),
-      null => pairs?.otherFormOf(message.sender),
+      null => null,
     },
     fromThisAccount: message.fromThisAccount,
     sentAt: message.sentAt?.toUtc(),

@@ -6,7 +6,7 @@ import 'package:is_relayed_event_vocabulary/is_relayed_event_vocabulary.dart';
 import 'package:is_whatsapp_relay/is_whatsapp_relay.dart';
 import 'package:test/test.dart';
 import 'package:whatsapp_client/wa_e2e.dart' as e2e;
-import 'package:whatsapp_client/whatsapp_client.dart' show Jid, ReceivedMessage;
+import 'package:whatsapp_client/whatsapp_client.dart' show ReceivedMessage;
 
 import 'support/fixtures.dart';
 
@@ -361,40 +361,12 @@ void main() {
     expect(LinkedDelivery.decode(bytes).encode(), bytes);
   });
 
-  group('phone-to-LID pairs', () {
-    test('a message naming someone by phone alone is recorded under the LID '
-        'learned for them', () {
-      final pairs = LidPairs()
-        ..learn(Jid.parse(theirPhone), Jid.parse(theirLid));
-      final bytes = LinkedDelivery.of(
-        received(chat: theirPhone, sender: theirPhone),
-        ours,
-        pairs: pairs,
-      ).encode();
-      final said = saidOf(translated(bytes));
-      expect(said.addressInExternalSystem.value, 'whatsapp-linked:$theirLid');
-      expect(said.node.author.value, 'whatsapp-linked:$theirLid');
-    });
-
-    test('learns a pair either way round, and never from two LIDs', () {
-      final pairs = LidPairs()
-        ..learn(Jid.parse(theirLid), Jid.parse(theirPhone))
-        ..learn(Jid.parse(ourLid), Jid.parse(theirLid));
-      expect(pairs.otherFormOf(Jid.parse(theirPhone)!)?.value, theirLid);
-      expect(pairs.otherFormOf(Jid.parse(ourPhone)!), isNull);
-      expect(pairs.otherFormOf(Jid.parse(theirLid)!), isNull);
-    });
-
-    test('without a learned pair the phone number stands', () {
-      final bytes = LinkedDelivery.of(
-        received(chat: theirPhone, sender: theirPhone),
-        ours,
-        pairs: LidPairs(),
-      ).encode();
-      expect(
-        saidOf(translated(bytes)).addressInExternalSystem.value,
-        'whatsapp-linked:$theirPhone',
-      );
-    });
+  test('a message naming someone by phone number alone stays under the '
+      'phone number', () {
+    final said = saidOf(
+      translated(recorded(received(chat: theirPhone, sender: theirPhone))),
+    );
+    expect(said.addressInExternalSystem.value, 'whatsapp-linked:$theirPhone');
+    expect(said.node.author.value, 'whatsapp-linked:$theirPhone');
   });
 }
