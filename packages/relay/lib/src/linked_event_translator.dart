@@ -152,10 +152,14 @@ final class LinkedEventTranslator implements TranslatesRelayedEvents {
     if (account.isThisAccount(named)) {
       return _Quoted(Quote(source: source, author: const UnknownAuthor(null)));
     }
-    final senderNamed = WhatsAppJid.parse(d.sender.value);
+    final senderNamed = {
+      WhatsAppJid.parse(d.sender.value),
+      if (d.senderInOtherForm case final other?) WhatsAppJid.parse(other.value),
+    };
     final WhatsAppJid? author = switch (named) {
       null => null,
-      _ when named == senderNamed => _person(d.sender, d.senderInOtherForm),
+      _ when senderNamed.contains(named) =>
+        _person(d.sender, d.senderInOtherForm),
       _ when named.server == WhatsAppJidServer.group => null,
       _ => named,
     };

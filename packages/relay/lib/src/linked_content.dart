@@ -16,10 +16,12 @@ sealed class LinkedContent {
 
   /// [content] with WhatsApp's wrappers (disappearing, view-once, edited,
   /// captioned) taken off: a [LinkedText] for a text, else [LinkedNotText].
+  /// Characters JSON can't carry in the text and the quote's preview are
+  /// replaced, so any text a sender writes can be recorded.
   factory LinkedContent.of(ReceivedContent content) => switch (content) {
     E2EContent(:final message) => switch (_textOf(_unwrapped(message))) {
       (final text?, final context) => LinkedText._(
-        text: text,
+        text: replaceNonInterchangeCharacters(text),
         mentions: [
           for (final jid in context?.mentionedJID ?? const <String>[])
             WireText.of(jid),
@@ -28,9 +30,12 @@ sealed class LinkedContent {
           final c? when c.hasStanzaID() => LinkedQuote._(
             id: WireText.of(c.stanzaID),
             participant: c.hasParticipant() ? WireText.of(c.participant) : null,
-            preview: c.hasQuotedMessage()
+            preview: switch (c.hasQuotedMessage()
                 ? _textOf(_unwrapped(c.quotedMessage)).$1
-                : null,
+                : null) {
+              final p? => replaceNonInterchangeCharacters(p),
+              null => null,
+            },
           ),
           _ => null,
         },
@@ -156,19 +161,35 @@ WireText _parsed(String s, FieldPath at) =>
 e2e.Message _unwrapped(e2e.Message message) {
   var m = message;
   for (var depth = 0; depth < 4; depth++) {
-    final inner = switch (m) {
-      _ when m.hasEphemeralMessage() => m.ephemeralMessage,
-      _ when m.hasViewOnceMessage() => m.viewOnceMessage,
-      _ when m.hasViewOnceMessageV2() => m.viewOnceMessageV2,
-      _ when m.hasViewOnceMessageV2Extension() => m.viewOnceMessageV2Extension,
-      _ when m.hasDocumentWithCaptionMessage() => m.documentWithCaptionMessage,
-      _ when m.hasEditedMessage() => m.editedMessage,
-      _ => null,
-    };
-    if (inner == null || !inner.hasMessage()) return m;
-    m = inner.message;
+    final inner = _inner(m);
+    if (inner == null) return m;
+    m = inner;
   }
   return m;
+}
+
+/// The message [m] wraps, or null when it wraps none. An edit arrives as
+/// `editedMessage` holding a `protocolMessage` of type MESSAGE_EDIT, whose
+/// own `editedMessage` is the new content.
+e2e.Message? _inner(e2e.Message m) {
+  final wrapper = switch (m) {
+    _ when m.hasEphemeralMessage() => m.ephemeralMessage,
+    _ when m.hasViewOnceMessage() => m.viewOnceMessage,
+    _ when m.hasViewOnceMessageV2() => m.viewOnceMessageV2,
+    _ when m.hasViewOnceMessageV2Extension() => m.viewOnceMessageV2Extension,
+    _ when m.hasDocumentWithCaptionMessage() => m.documentWithCaptionMessage,
+    _ when m.hasEditedMessage() => m.editedMessage,
+    _ => null,
+  };
+  if (wrapper != null) return wrapper.hasMessage() ? wrapper.message : null;
+  if (m.hasProtocolMessage()) {
+    final protocol = m.protocolMessage;
+    if (protocol.type == e2e.ProtocolMessage_Type.MESSAGE_EDIT &&
+        protocol.hasEditedMessage()) {
+      return protocol.editedMessage;
+    }
+  }
+  return null;
 }
 
 /// The text [message] shows and its context info; a null text when it is

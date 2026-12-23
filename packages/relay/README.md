@@ -57,7 +57,7 @@ screen. Then:
 ```
 WHATSAPP_DEVICE_FOLDER=<the linked device's folder> \
 LOGBOOK_SOCKET=<the logbook writer's socket, an absolute path> \
-  dart run is_whatsapp_relay:whatsapp-relay
+  dart run is_whatsapp_relay:whatsapp_relay
 ```
 
 Only one process may hold the folder, and only one client may be logged in

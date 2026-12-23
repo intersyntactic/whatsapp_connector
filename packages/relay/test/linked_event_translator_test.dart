@@ -269,7 +269,19 @@ void main() {
       'edited',
       (m) =>
           e2e.Message()
-            ..editedMessage = (e2e.FutureProofMessage()..message = m),
+            ..editedMessage = (e2e.FutureProofMessage()
+              ..message = (e2e.Message()
+                ..protocolMessage = (e2e.ProtocolMessage()
+                  ..type = e2e.ProtocolMessage_Type.MESSAGE_EDIT
+                  ..editedMessage = m))),
+    ),
+    (
+      'edited, unwrapped,',
+      (m) =>
+          e2e.Message()
+            ..protocolMessage = (e2e.ProtocolMessage()
+              ..type = e2e.ProtocolMessage_Type.MESSAGE_EDIT
+              ..editedMessage = m),
     ),
   ]) {
     test('a $name text is unwrapped and said', () {
@@ -352,6 +364,60 @@ void main() {
         said.node.author.value,
       ),
     );
+  });
+
+  test('a quote of the sender by their other form names them as their own '
+      'messages do', () {
+    final said = saidOf(
+      translated(
+        recorded(
+          received(
+            sender: theirLid,
+            senderInOtherForm: theirPhone,
+            message: extended(
+              'as I said',
+              quotesId: '3EB0BBBBBBBBBBBBBBBB',
+              quotesAuthor: theirPhone,
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(
+      said.node.quotes?.author,
+      isA<KnownAuthor>().having(
+        (a) => a.actor.value,
+        'actor',
+        'whatsapp-linked:$theirLid',
+      ),
+    );
+  });
+
+  test('a text with characters JSON cannot carry is recorded with them '
+      'replaced', () {
+    final said = saidOf(
+      translated(
+        recorded(
+          received(
+            message: extended(
+              'hi\uFDD0',
+              quotesId: '3EB0BBBBBBBBBBBBBBBB',
+              quotesAuthor: theirLid,
+              quotedText: 'was\uFFFE',
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(said.node.text.text, 'hi\uFFFD');
+    expect(said.node.quotes?.preview?.text, 'was\uFFFD');
+  });
+
+  test('a status update keeps nothing of what it said', () {
+    final content = (jsonDecode(
+      utf8.decode(recorded(received(chat: 'status@broadcast'))),
+    ) as Map<String, Object?>)['content']; // cast-ok: the test's own encoding
+    expect(content, {'kind': 'not-text'});
   });
 
   test('the delivery reads back as it was recorded', () {
