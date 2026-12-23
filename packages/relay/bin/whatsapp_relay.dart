@@ -82,6 +82,12 @@ Future<void> main() async {
   var code = 0;
   await for (final event in client.events) {
     if (_report(event) case final line?) stderr.writeln(line);
+    if (event case ConnectionLost(:final end)) {
+      await _recordEnding(writer, end, sessionEnded: false);
+    }
+    if (event case ClientEnded(:final end)) {
+      await _recordEnding(writer, end, sessionEnded: true);
+    }
     switch (_endsWith(event)) {
       case final exitCode?:
         code = exitCode;
@@ -94,6 +100,25 @@ Future<void> main() async {
     await watching.cancel();
   }
   exit(code);
+}
+
+/// Records [end] in the logbook. A write that fails is reported and
+/// nothing more: the relay connects again or stops either way.
+Future<void> _recordEnding(
+  LogbookWriter writer,
+  ConnectionEnd end, {
+  required bool sessionEnded,
+}) async {
+  final result = await recordDisconnection(
+    LinkedDisconnection.of(end, at: DateTime.now(), sessionEnded: sessionEnded),
+    write: writer.write,
+  );
+  switch (result) {
+    case Written() || AlreadyRecorded():
+      return;
+    case NotTip() || WriteRefused() || WriteFailed() || Unanswered():
+      stderr.writeln('ending not recorded: ${result.runtimeType}');
+  }
 }
 
 /// The exit code [event] ends the session with, or null when it carries on.

@@ -277,11 +277,10 @@ void main() {
     ),
     (
       'edited, unwrapped,',
-      (m) =>
-          e2e.Message()
-            ..protocolMessage = (e2e.ProtocolMessage()
-              ..type = e2e.ProtocolMessage_Type.MESSAGE_EDIT
-              ..editedMessage = m),
+      (m) => e2e.Message()
+        ..protocolMessage = (e2e.ProtocolMessage()
+          ..type = e2e.ProtocolMessage_Type.MESSAGE_EDIT
+          ..editedMessage = m),
     ),
   ]) {
     test('a $name text is unwrapped and said', () {
