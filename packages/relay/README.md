@@ -1,4 +1,4 @@
-# is_whatsapp_linked_session
+# is_whatsapp_relay
 
 WhatsApp's linked-device session: a program that is a linked device of a
 WhatsApp account, the way WhatsApp Web is, logged in with
@@ -60,7 +60,7 @@ screen. Then:
 ```
 WHATSAPP_DEVICE_FOLDER=<the linked device's folder> \
 LOGBOOK_SOCKET=<the logbook writer's socket, an absolute path> \
-  dart run is_whatsapp_linked_session:whatsapp-linked-session
+  dart run is_whatsapp_relay:whatsapp-relay
 ```
 
 Only one process may hold the folder, and only one client may be logged in

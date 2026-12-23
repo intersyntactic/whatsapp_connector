@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:is_whatsapp_linked_session/is_whatsapp_linked_session.dart';
+import 'package:is_whatsapp_relay/is_whatsapp_relay.dart';
 import 'package:whatsapp_client/wa_e2e.dart' as e2e;
 import 'package:whatsapp_client/whatsapp_client.dart';
 

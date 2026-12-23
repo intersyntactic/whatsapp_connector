@@ -1,6 +1,6 @@
 # Changelog
 
-Tagged `is_whatsapp_linked_session-vX.Y.Z` (annotated) on main and not
+Tagged `is_whatsapp_relay-vX.Y.Z` (annotated) on main and not
 published: infra builds it from the tag.
 
 ## 0.1.0

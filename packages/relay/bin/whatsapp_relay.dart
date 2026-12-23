@@ -27,7 +27,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:is_logbook_client/is_logbook_client.dart';
-import 'package:is_whatsapp_linked_session/is_whatsapp_linked_session.dart';
+import 'package:is_whatsapp_relay/is_whatsapp_relay.dart';
 import 'package:whatsapp_client/whatsapp_client.dart';
 
 Never _abort(String why) {

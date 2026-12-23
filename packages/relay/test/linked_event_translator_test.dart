@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart';
 import 'package:is_relayed_event_vocabulary/is_relayed_event_vocabulary.dart';
-import 'package:is_whatsapp_linked_session/is_whatsapp_linked_session.dart';
+import 'package:is_whatsapp_relay/is_whatsapp_relay.dart';
 import 'package:test/test.dart';
 import 'package:whatsapp_client/wa_e2e.dart' as e2e;
 import 'package:whatsapp_client/whatsapp_client.dart' show Jid, ReceivedMessage;

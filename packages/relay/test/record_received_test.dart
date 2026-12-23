@@ -7,7 +7,7 @@ import 'package:is_content_id/is_content_id.dart' show ObjectId;
 import 'package:is_logbook_client/is_logbook_client.dart';
 import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart' show Kind;
 import 'package:is_relayed_event_vocabulary/is_relayed_event_vocabulary.dart';
-import 'package:is_whatsapp_linked_session/is_whatsapp_linked_session.dart';
+import 'package:is_whatsapp_relay/is_whatsapp_relay.dart';
 import 'package:test/test.dart';
 import 'package:whatsapp_client/whatsapp_client.dart';
 
@@ -22,7 +22,7 @@ final class _Logbook {
   _Logbook._(this._server, this.path, this._dir);
 
   static Future<_Logbook> start() async {
-    final dir = await Directory.systemTemp.createTemp('linked-session');
+    final dir = await Directory.systemTemp.createTemp('whatsapp-relay');
     final path = '${dir.path}/w.sock';
     final server = await ServerSocket.bind(
       InternetAddress(path, type: InternetAddressType.unix),
