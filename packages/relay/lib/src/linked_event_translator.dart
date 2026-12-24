@@ -158,8 +158,10 @@ final class LinkedEventTranslator implements TranslatesRelayedEvents {
     };
     final WhatsAppJid? author = switch (named) {
       null => null,
-      _ when senderNamed.contains(named) =>
-        _person(d.sender, d.senderInOtherForm),
+      _ when senderNamed.contains(named) => _person(
+        d.sender,
+        d.senderInOtherForm,
+      ),
       _ when named.server == WhatsAppJidServer.group => null,
       _ => named,
     };

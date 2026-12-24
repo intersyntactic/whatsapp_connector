@@ -44,6 +44,14 @@ spare number, never your own.
   recorded as unknown and its quoted words are dropped: they come from the
   quoting client, which can be anyone's, so they are never put down as the
   agent's own post.
+- Every time the connection to WhatsApp ends, the relay records one
+  `whatsapp-linked-disconnected` entry: how it ended (`replaced` when
+  another login took over, the 440; `device-removed`; `stream-error`;
+  `socket-closed`; `socket-failed`; `pings-unanswered`; `unreadable-frame`;
+  `send-failed`), the stream error's or websocket's code, whether the relay
+  then stopped or connected again, and the stanza WhatsApp ended the stream
+  with, base64 of its binary XML. A write that fails is reported on stderr
+  and doesn't hold up the reconnect or the exit.
 - A message the account itself sent, from its phone or another device, is
   never admitted, so the agent never hears itself. Media, polls, reactions
   and other content are recorded but admit nothing yet.
@@ -63,7 +71,7 @@ LOGBOOK_SOCKET=<the logbook writer's socket, an absolute path> \
 Only one process may hold the folder, and only one client may be logged in
 with its credentials at a time: a second login makes WhatsApp end the first.
 The logbook's sender table must let the session's user write
-`whatsapp-linked-event`. Run it under systemd with `Restart=on-failure`,
+`whatsapp-linked-event` and `whatsapp-linked-disconnected`. Run it under systemd with `Restart=on-failure`,
 `RestartPreventExitStatus=3 4 5 6 78` and `RestartSec=60` or more. A
 restart after exit 3 would knock off the login that replaced this one, and
 after 4, 5, 6 or 78 it would meet the same refusal again. Keep restarts a
