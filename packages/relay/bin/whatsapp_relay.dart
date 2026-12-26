@@ -30,6 +30,14 @@ import 'package:is_logbook_client/is_logbook_client.dart';
 import 'package:is_whatsapp_relay/is_whatsapp_relay.dart';
 import 'package:whatsapp_client/whatsapp_client.dart';
 
+/// [jid] with all but the last four characters of its user cut, enough to
+/// tell which account is linked without printing a number tied to a phone.
+String _lastFour(Jid jid) {
+  final user = jid.user;
+  return '…${user.substring(user.length < 4 ? 0 : user.length - 4)}'
+      '@${jid.server.wire}';
+}
+
 Never _abort(String why) {
   stderr.writeln('abort: $why');
   exit(78);
@@ -73,7 +81,7 @@ Future<void> main() async {
     askPhoneToResend: true,
     reconnect: true,
   );
-  stdout.writeln('whatsapp linked session as ${account.lid}');
+  stdout.writeln('whatsapp linked session as ${_lastFour(account.lid)}');
 
   final stopSignals = [
     for (final signal in [ProcessSignal.sigint, ProcessSignal.sigterm])
