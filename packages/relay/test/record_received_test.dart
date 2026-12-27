@@ -4,6 +4,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:is_content_id/is_content_id.dart' show ObjectId;
+import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart'
+    show AddressInExternalSystem;
 import 'package:is_logbook_client/is_logbook_client.dart';
 import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart' show Kind;
 import 'package:is_relayed_event_vocabulary/is_relayed_event_vocabulary.dart';
@@ -77,25 +79,52 @@ void main() {
   setUp(() async => logbook = await _Logbook.start());
   tearDown(() => logbook.stop());
 
-  final unreadable = <(MessageId, int?, int)>[];
-  setUp(unreadable.clear);
+  final notKept = <(MessageId, int?, NotKept)>[];
+  setUp(notKept.clear);
 
   Future<void> Function(ReceivedMessage) deliver() => recordReceived(
     account: ours,
     write: LogbookWriter(logbook.path).write,
-    reportUnreadable: (id, part, item) => unreadable.add((id, part, item)),
+    reportNotKept: (id, part, why) => notKept.add((id, part, why)),
   );
 
   test('a message it cannot read writes nothing, is taken as handled, and is '
       'reported by id', () async {
     await deliver()(received(chat: '123@newsletter'));
     expect(logbook.entries, isEmpty);
-    expect(unreadable, [(MessageId.parse('3EB0AAAAAAAAAAAAAAAA')!, 0, 0)]);
+    final (id, part, why) = notKept.single;
+    expect(id, MessageId.parse('3EB0AAAAAAAAAAAAAAAA'));
+    expect(part, 0);
+    expect(why, isA<ItemUnreadable>().having((w) => w.item, 'item', 0));
+  });
+
+  test('a translation naming another platform writes nothing, is taken as '
+      'handled, and is reported with its delivery\'s sha256', () async {
+    final message = received();
+    await recordReceived(
+      account: ours,
+      write: LogbookWriter(logbook.path).write,
+      reportNotKept: (id, part, why) => notKept.add((id, part, why)),
+      translator: const _NamesSlack(),
+    )(message);
+    expect(logbook.entries, isEmpty);
+    final (id, _, why) = notKept.single;
+    expect(id, message.id);
+    final sha256 = RelayedEvent(
+      source: whatsAppLinkedSource,
+      bytes: recorded(message),
+    ).bytesSha256;
+    expect(
+      why,
+      isA<TranslatorNamedAnotherPlatform>()
+          .having((w) => w.item, 'item', 0)
+          .having((w) => w.bytesSha256, 'bytesSha256', sha256),
+    );
   });
 
   test('a message it reads reports nothing unreadable', () async {
     await deliver()(received());
-    expect(unreadable, isEmpty);
+    expect(notKept, isEmpty);
   });
 
   test(
@@ -287,4 +316,35 @@ void main() {
     expect(logbook.entries, hasLength(3));
     expect(logbook.entries.last.$3, logbook.entries.first.$3);
   });
+}
+
+/// The real translation, moved to a Slack address: a translator bug.
+final class _NamesSlack implements TranslatesRelayedEvents {
+  const _NamesSlack();
+
+  @override
+  RelayedEventSource get source => whatsAppLinkedSource;
+
+  @override
+  Translations translate(RelayedEvent event) =>
+      switch (const LinkedEventTranslator().translate(event).items.single) {
+        Translated(event: final MessageSaid said) => Translations.one(
+          Translated(
+            MessageSaid(
+              addressInExternalSystem: AddressInExternalSystem.parse(
+                'slack:C0123456789',
+              )!,
+              containingAddress: said.containingAddress,
+              addressedTo: said.addressedTo,
+              postEndpoint: said.postEndpoint,
+              key: said.key,
+              node: said.node,
+              conversationKind: said.conversationKind,
+              forTheAgent: said.forTheAgent,
+              byAPerson: said.byAPerson,
+            ),
+          ),
+        ),
+        final other => throw StateError('not said: $other'),
+      };
 }

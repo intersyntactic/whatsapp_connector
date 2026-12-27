@@ -31,8 +31,9 @@ spare number, never your own.
   on stderr by its id, part and item, never by what it said.
 - A translation that names an address or actor on another platform is a bug
   in the translator. Nothing of that message is written; the relay reports
-  it on stderr and stops with exit code 7, leaving the message on
-  WhatsApp's server until the translator is fixed.
+  it on stderr with the sha256 of the delivery, and acknowledges it like
+  an unreadable one. Holding it back would stop every later message behind
+  one that anyone can send.
 - The translator reads only who sent it where, the text, whom it mentions
   and what it quotes, with the account's own addresses, and the logbook
   keeps only the event it makes of them. Keys the phone shares with its
@@ -82,9 +83,9 @@ Only one process may hold the folder, and only one client may be logged in
 with its credentials at a time: a second login makes WhatsApp end the first.
 The logbook's sender table must let the session's user write
 `whatsapp-linked-event` and `whatsapp-linked-disconnected`. Run it under systemd with `Restart=on-failure`,
-`RestartPreventExitStatus=3 4 5 6 7 78` and `RestartSec=60` or more. A
+`RestartPreventExitStatus=3 4 5 6 78` and `RestartSec=60` or more. A
 restart after exit 3 would knock off the login that replaced this one, and
-after 4, 5, 6, 7 or 78 it would meet the same refusal again. Keep restarts a
+after 4, 5, 6 or 78 it would meet the same refusal again. Keep restarts a
 minute apart because every restart is a fresh login to WhatsApp, and a
 logbook that stays down would otherwise log the device in again every few
 seconds, which is the kind of pattern that gets an account flagged.
@@ -92,5 +93,5 @@ seconds, which is the kind of pattern that gets an account flagged.
 Exit codes: 0 when stopped, 1 when a message could not be recorded or the
 session failed, 3 when another login replaced this one, 4 when the phone
 unlinked the device, 5 when WhatsApp refused the client's version, 6 when the
-logbook refused an entry, 7 when the translator named another platform, 75 when another process holds the folder, 78 for
+logbook refused an entry, 75 when another process holds the folder, 78 for
 bad configuration.

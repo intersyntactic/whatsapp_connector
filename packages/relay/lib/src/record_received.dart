@@ -5,6 +5,7 @@
 library;
 
 import 'dart:async';
+import 'dart:typed_data' show Uint8List;
 
 import 'package:is_logbook_client/is_logbook_client.dart' hide Unreadable;
 import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart'
@@ -34,31 +35,46 @@ final class NotRecorded implements Exception {
   String toString() => 'not recorded: ${result.runtimeType}';
 }
 
-/// The translator named an address or actor on another platform at [item],
-/// so nothing of the message is written. The same message always translates
-/// the same way, so the message is left unhandled on the server until the
-/// translator is fixed.
-final class TranslatorNamedAnotherPlatform implements Exception {
-  const TranslatorNamedAnotherPlatform(this.item);
+/// Why something a message held was taken as handled without an entry.
+/// Each names the item, and never what the message said.
+sealed class NotKept {
+  const NotKept(this.item);
 
+  /// The item's position in the message's translations.
   final int item;
+}
+
+/// The translator can't read the item.
+final class ItemUnreadable extends NotKept {
+  const ItemUnreadable(super.item);
+
+  @override
+  String toString() => 'item $item unreadable';
+}
+
+/// A bug in the translator: the item names an address or actor on another
+/// platform, so nothing of the message is written. Its delivery is named by
+/// [bytesSha256], so it can be matched to a kept copy.
+final class TranslatorNamedAnotherPlatform extends NotKept {
+  const TranslatorNamedAnotherPlatform(super.item, this.bytesSha256);
+
+  final RelayedEventBytesSha256 bytesSha256;
 
   @override
   String toString() =>
-      'TRANSLATOR BUG: item $item names another platform, '
-      'so nothing of the message is written';
+      'TRANSLATOR BUG: item $item names another platform, so nothing of '
+      'delivery ${bytesSha256.hex} is written';
 }
 
 /// The `deliver` of a [MessageReceiver]: records each message received as
 /// the account at [account], with [write], and returns only once every
 /// entry is [Written] or [AlreadyRecorded]. A write that isn't throws
-/// [NotRecorded]; a translation naming another platform throws
-/// [TranslatorNamedAnotherPlatform] before anything is written.
+/// [NotRecorded], so the message is handed over again.
 ///
-/// A message with an item the translator can't read is still taken as
-/// handled, since it would read the same every time; [reportUnreadable] is
-/// told the message's id, its part and the item, and nothing of what it
-/// said.
+/// A message the translator can't read, or translates naming another
+/// platform, would translate the same every time, so it is taken as handled
+/// and [reportNotKept] is told its id, its part and why. Holding it back
+/// instead would stop every later message behind one that anyone can send.
 ///
 /// Each entry is made from the message alone, so a message handed over
 /// again writes the same entries, and the logbook refuses each as a
@@ -66,23 +82,30 @@ final class TranslatorNamedAnotherPlatform implements Exception {
 Future<void> Function(ReceivedMessage message) recordReceived({
   required AccountAddresses account,
   required WritesEntry write,
-  required void Function(MessageId id, int? part, int item) reportUnreadable,
+  required void Function(MessageId id, int? part, NotKept why) reportNotKept,
+  TranslatesRelayedEvents translator = const LinkedEventTranslator(),
 }) {
   return (message) async {
     final event = RelayedEvent(
       source: whatsAppLinkedSource,
       bytes: LinkedDelivery.of(message, account).encode(),
     );
-    final translations = const LinkedEventTranslator().translate(event);
+    final translations = translator.translate(event);
     for (final (item, translation) in translations.items.indexed) {
       if (translation is Unreadable) {
-        reportUnreadable(message.id, message.part, item);
+        reportNotKept(message.id, message.part, ItemUnreadable(item));
       }
     }
     final entries = switch (encodeRelayedTranslations(event, translations)) {
       EntriesToWrite(:final entries) => entries,
-      TranslationNamesAnotherPlatform(:final item) =>
-        throw TranslatorNamedAnotherPlatform(item),
+      TranslationNamesAnotherPlatform(:final item) => () {
+        reportNotKept(
+          message.id,
+          message.part,
+          TranslatorNamedAnotherPlatform(item, event.bytesSha256),
+        );
+        return const <(SenderWritableKind, Uint8List)>[];
+      }(),
     };
     for (final (kind, body) in entries) {
       final result = await write(kind, body);
