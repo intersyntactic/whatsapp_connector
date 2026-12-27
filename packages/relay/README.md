@@ -30,10 +30,11 @@ spare number, never your own.
 - Each message it acknowledges is kept for 30 days outside the logbook, in
   `RAW_DELIVERIES_ROOT`, as the bytes the translator read, named by the
   sha256 its entries carry, so a translation can be checked by translating
-  them again. A message is kept only after its entries are written, so one
-  that is handed over again is kept then. A copy that fails, or takes more
-  than 5 seconds, is reported on stderr as `RAW DELIVERY NOT KEPT` with the
-  sha256, and never holds the message back.
+  them again. A copy starts only after the message's entries are written,
+  so one that is handed over again is kept then, and the message never
+  waits for it. A copy that fails or takes more than 5 seconds is reported
+  on stderr as `RAW DELIVERY NOT KEPT` with the sha256; at most 8 run at
+  once, and past that a copy isn't started and is reported the same way.
 - A message the translator finds unreadable, or with nothing to admit,
   writes no entry and is still acknowledged and kept, so no such message
   can stop the session. An unreadable one is reported on stderr by its id,
@@ -42,7 +43,11 @@ spare number, never your own.
   in the translator. Nothing of that message is written; the relay reports
   it on stderr with the sha256 of the delivery, and keeps and acknowledges
   it like an unreadable one. So is a message the translator throws on,
-  reported by the error's type and the sha256 alone. Holding any of these back would stop every later
+  reported by the error's type and the sha256 alone. A bug in this relay's
+  own encoding of a message, before there are bytes to keep, is reported as
+  `RELAY BUG` with the message's id and is acknowledged too: nothing of it
+  is kept, but handing it back would end the session on it at every login
+  until a new release. Holding any of these back would stop every later
   message behind one that anyone can send, and WhatsApp also holds back
   every receipt for the device behind a message it hasn't acknowledged.
 - The setup messages the account's own phone sends after linking (history

@@ -13,9 +13,10 @@ name the Cloud API relay, now `is_whatsapp_business_relay`.
   own. The delivery itself and the time it arrived are no longer recorded,
   and a message that translates to no event writes nothing.
 - Each acknowledged message's delivery is kept for 30 days under its sha256
-  in `RAW_DELIVERIES_ROOT` (is_relay's `RawDeliveriesInDayFolders`), after
-  its entries are written. The relay refuses to start (78) without a root it
-  can own alone.
+  in `RAW_DELIVERIES_ROOT` (is_relay's `RawDeliveriesInDayFolders`). The
+  copy starts after its entries are written and is never waited on; at most
+  8 run at once. The relay refuses to start (78) without a root it can own
+  alone.
 - What is missing from what was recorded of an acknowledged message is
   reported on stderr (`recordReceived`'s `reportGap`): an unreadable item,
   or a copy that wasn't kept, with the delivery's sha256.
