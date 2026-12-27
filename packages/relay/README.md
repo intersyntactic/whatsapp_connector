@@ -32,8 +32,12 @@ spare number, never your own.
 - A translation that names an address or actor on another platform is a bug
   in the translator. Nothing of that message is written; the relay reports
   it on stderr with the sha256 of the delivery, and acknowledges it like
-  an unreadable one. Holding it back would stop every later message behind
-  one that anyone can send.
+  an unreadable one. So is a message the translator throws on, reported by
+  the error's type alone. Holding any of these back would stop every later
+  message behind one that anyone can send, and WhatsApp also holds back
+  every receipt for the device behind a message it hasn't acknowledged.
+- The setup messages the account's own phone sends after linking (history
+  sync notices, app state keys) are acknowledged with nothing written.
 - The translator reads only who sent it where, the text, whom it mentions
   and what it quotes, with the account's own addresses, and the logbook
   keeps only the event it makes of them. Keys the phone shares with its

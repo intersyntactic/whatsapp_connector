@@ -16,6 +16,9 @@ name the Cloud API relay, now `is_whatsapp_business_relay`.
   item (`recordReceived`'s `reportNotKept`), since nothing else keeps it.
 - A translation naming another platform writes nothing; the message is
   acknowledged and reported on stderr with its delivery's sha256.
+- A message the translator throws on is acknowledged and reported by the
+  error's type (`TranslationThrew`), instead of failing the delivery into a
+  restart loop that held every later message and receipt.
 
 ## 0.11.0
 

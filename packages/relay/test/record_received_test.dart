@@ -122,6 +122,43 @@ void main() {
     );
   });
 
+  for (final type in [
+    e2e.ProtocolMessage_Type.HISTORY_SYNC_NOTIFICATION,
+    e2e.ProtocolMessage_Type.APP_STATE_SYNC_KEY_SHARE,
+    e2e.ProtocolMessage_Type.INITIAL_SECURITY_NOTIFICATION_SETTING_SYNC,
+    e2e.ProtocolMessage_Type.PEER_DATA_OPERATION_REQUEST_RESPONSE_MESSAGE,
+  ]) {
+    test('a $type from the account\'s own phone is taken as handled, with '
+        'nothing written or reported, so it holds back no receipt', () async {
+      await deliver()(
+        received(
+          chat: ourLid,
+          sender: ourLid,
+          fromThisAccount: true,
+          message: e2e.Message()
+            ..protocolMessage = (e2e.ProtocolMessage()..type = type),
+        ),
+      );
+      expect(logbook.entries, isEmpty);
+      expect(notKept, isEmpty);
+    });
+  }
+
+  test('a translator that throws writes nothing, is taken as handled, and is '
+      'reported by the error\'s type alone', () async {
+    await recordReceived(
+      account: ours,
+      write: LogbookWriter(logbook.path).write,
+      reportNotKept: (id, part, why) => notKept.add((id, part, why)),
+      translator: const _Throws(),
+    )(received());
+    expect(logbook.entries, isEmpty);
+    expect(
+      notKept.single.$3,
+      isA<TranslationThrew>().having((w) => w.errorType, 'type', RangeError),
+    );
+  });
+
   test('a message it reads reports nothing unreadable', () async {
     await deliver()(received());
     expect(notKept, isEmpty);
@@ -347,4 +384,16 @@ final class _NamesSlack implements TranslatesRelayedEvents {
         ),
         final other => throw StateError('not said: $other'),
       };
+}
+
+/// A translator with a bug that throws on every delivery.
+final class _Throws implements TranslatesRelayedEvents {
+  const _Throws();
+
+  @override
+  RelayedEventSource get source => whatsAppLinkedSource;
+
+  @override
+  Translations translate(RelayedEvent event) =>
+      throw RangeError('a parser read past the end');
 }
