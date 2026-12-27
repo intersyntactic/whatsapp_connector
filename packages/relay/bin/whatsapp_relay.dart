@@ -136,6 +136,9 @@ int? _endsWith(ClientEvent event) => switch (event) {
   // The logbook refused the entry, as it will every time: restarting would
   // only meet the same message and the same refusal.
   DeliverFailed(error: NotRecorded(result: WriteRefused())) => 6,
+  // The translator is wrong about this message, and will be every time it
+  // is handed over: it stays on the server until the translator is fixed.
+  DeliverFailed(error: TranslatorNamedAnotherPlatform()) => 7,
   DeliverFailed() || ClientFailed() => 1,
   LoginRefused(:final answer) when answer.deviceRemoved => 4,
   LoginRefused(:final answer)
@@ -178,6 +181,12 @@ String? _report(ClientEvent event) => switch (event) {
   ClientTrouble(:final doing, :final error) =>
     'trouble $doing: ${error.runtimeType}',
   LoginRefused(:final answer) => 'login refused: $answer',
+  DeliverFailed(
+    :final id,
+    :final part,
+    :final TranslatorNamedAnotherPlatform error,
+  ) =>
+    'message $id part $part: $error',
   DeliverFailed(:final id, :final part, :final error) =>
     'message $id part $part not recorded: ${error.runtimeType}',
   ClientFailed(:final error) => 'client failed: ${error.runtimeType}',

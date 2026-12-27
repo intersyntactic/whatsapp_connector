@@ -39,8 +39,8 @@ final class _Logbook {
 
   _Answer answer = _Answer.ok;
 
-  /// Each entry the stand-in took, as its kind and body.
-  final entries = <(Kind, Uint8List)>[];
+  /// Each entry the stand-in took, as its kind, previous line and body.
+  final entries = <(Kind, String, Uint8List)>[];
 
   Future<void> _serve(Socket s) async {
     final b = BytesBuilder();
@@ -57,6 +57,7 @@ final class _Logbook {
     if (answer == _Answer.ok) {
       entries.add((
         Kind.read(utf8.decode(request.sublist(0, first)))!,
+        utf8.decode(request.sublist(first + 1, second)),
         Uint8List.sublistView(request, second + 1),
       ));
     }
@@ -75,29 +76,71 @@ void main() {
   setUp(() async => logbook = await _Logbook.start());
   tearDown(() => logbook.stop());
 
-  Future<void> Function(ReceivedMessage) deliver() => recordReceived(
-    account: ours,
-    write: LogbookWriter(logbook.path).write,
-    now: () => DateTime.utc(2026, 12, 18, 6, 45),
+  Future<void> Function(ReceivedMessage) deliver() =>
+      recordReceived(account: ours, write: LogbookWriter(logbook.path).write);
+
+  test(
+    'records a message as one whatsapp-linked-event entry, a chain '
+    'start holding its translated event and the sha256 of its delivery',
+    () async {
+      final message = received();
+      await deliver()(message);
+      final (kind, previous, body) = logbook.entries.single;
+      expect('$kind', 'whatsapp-linked-event');
+      expect(previous, '-');
+      final translation = switch (RelayedTranslation.read(
+        ObjectId.of(Uint8List(1)),
+        kind,
+        body,
+      )) {
+        EntryRead(:final value) => value,
+        final other => fail('entry did not read: $other'),
+      };
+      final event = RelayedEvent(
+        source: whatsAppLinkedSource,
+        bytes: recorded(message),
+      );
+      expect(translation.source, whatsAppLinkedSource);
+      expect(translation.relayedEventBytesSha256, event.bytesSha256);
+      final expected = switch (const LinkedEventTranslator()
+          .translate(event)
+          .items
+          .single) {
+        Translated(:final event) => event,
+        final other => fail('not translated: $other'),
+      };
+      expect(
+        jsonEncode(encodeTranslatedEvent(translation.event)),
+        jsonEncode(encodeTranslatedEvent(expected)),
+      );
+    },
   );
 
-  test('records a message as one whatsapp-linked-event entry, translated, '
-      'its delivery after the head', () async {
-    final message = received();
-    await deliver()(message);
-    final (kind, body) = logbook.entries.single;
-    expect('$kind', 'whatsapp-linked-event');
-    final delivery = switch (RelayedDelivery.read(
-      ObjectId.of(Uint8List(1)),
-      kind,
-      body,
-    )) {
-      EntryRead(:final value) => value,
-      final other => fail('entry did not read: $other'),
-    };
-    expect(delivery.event.source, whatsAppLinkedSource);
-    expect(delivery.event.bytes, recorded(message));
-    expect(delivery.translation.translations.items.single, isA<Translated>());
+  test('a delivery names the same event identities on every path in: '
+      'first, handed over again, and after other messages', () {
+    const translator = LinkedEventTranslator();
+    Translations translate(ReceivedMessage m) => translator.translate(
+      RelayedEvent(source: whatsAppLinkedSource, bytes: recorded(m)),
+    );
+    final message = received(chat: theirPhone, sender: theirPhone);
+    final first = translate(message);
+    translate(
+      received(
+        id: '3EB0AAAAAAAAAAAAAAA1',
+        chat: theirPhone,
+        chatInOtherForm: theirLid,
+        sender: theirPhone,
+        senderInOtherForm: theirLid,
+      ),
+    );
+    expect(compareEventIdentities(first, translate(message)), isEmpty);
+    expect(
+      compareEventIdentities(
+        first,
+        translate(received(chat: theirPhone, sender: theirPhone)),
+      ),
+      isEmpty,
+    );
   });
 
   for (final (name, answer) in [
@@ -132,6 +175,6 @@ void main() {
     );
     await record(byPhoneAlone);
     expect(logbook.entries, hasLength(3));
-    expect(logbook.entries.last.$2, logbook.entries.first.$2);
+    expect(logbook.entries.last.$3, logbook.entries.first.$3);
   });
 }

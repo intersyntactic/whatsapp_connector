@@ -3,8 +3,9 @@
 WhatsApp's linked-device session: a program that is a linked device of a
 WhatsApp account, the way WhatsApp Web is, logged in with
 [whatsapp_client](https://github.com/enspyrco/whatsapp_client). Each message
-it receives is recorded in the logbook as one `whatsapp-linked-event` entry,
-with what it means in the head and the message after it. **It receives
+it receives is translated, and each event it holds is recorded in the
+logbook as one `whatsapp-linked-event` entry: the event in the docking
+station's terms and the sha256 of what the translator read. **It receives
 only; it never sends a message.**
 
 ## Use a number you can afford to lose
@@ -18,17 +19,25 @@ spare number, never your own.
 
 ## What it records
 
-- A message is acknowledged to WhatsApp only once its entry is written. A
-  write that fails ends the session with exit code 1, so WhatsApp keeps the
-  message and hands it over again when the session starts again. An address
-  or id in a form it doesn't read is still recorded, escaped, and translated
-  as unreadable, so no message can stop the session for good.
-- The entry keeps only what the translator reads: who sent it where, the
-  text, whom it mentions and what it quotes, with the account's own
-  addresses. Nothing else of a message is kept, so keys the phone shares
-  with its devices (app state keys, group sender keys, media keys) never
-  reach the logbook. Disappearing, view-once, edited and captioned texts are
-  unwrapped first.
+- A message is acknowledged to WhatsApp only once each of its entries is
+  written. A write that fails ends the session with exit code 1, so WhatsApp
+  keeps the message and hands it over again when the session starts again.
+  Each entry is the start of a chain of its own, so a message handed over
+  again writes the same entry, which the logbook refuses as a duplicate and
+  the relay takes as written.
+- A message the translator finds unreadable, or with nothing to admit,
+  writes no entry and is still acknowledged: nothing of it is kept anywhere,
+  so no such message can stop the session.
+- A translation that names an address or actor on another platform is a bug
+  in the translator. Nothing of that message is written; the relay reports
+  it on stderr and stops with exit code 7, leaving the message on
+  WhatsApp's server until the translator is fixed.
+- The translator reads only who sent it where, the text, whom it mentions
+  and what it quotes, with the account's own addresses, and the logbook
+  keeps only the event it makes of them. Keys the phone shares with its
+  devices (app state keys, group sender keys, media keys) never reach the
+  logbook. Disappearing, view-once, edited and captioned texts are unwrapped
+  first.
 - A text someone else sent is something said. In a one-to-one chat it is
   always for the agent; in a group it is when it mentions the account or
   quotes a message the account sent. A one-to-one chat is named by the
@@ -72,9 +81,9 @@ Only one process may hold the folder, and only one client may be logged in
 with its credentials at a time: a second login makes WhatsApp end the first.
 The logbook's sender table must let the session's user write
 `whatsapp-linked-event` and `whatsapp-linked-disconnected`. Run it under systemd with `Restart=on-failure`,
-`RestartPreventExitStatus=3 4 5 6 78` and `RestartSec=60` or more. A
+`RestartPreventExitStatus=3 4 5 6 7 78` and `RestartSec=60` or more. A
 restart after exit 3 would knock off the login that replaced this one, and
-after 4, 5, 6 or 78 it would meet the same refusal again. Keep restarts a
+after 4, 5, 6, 7 or 78 it would meet the same refusal again. Keep restarts a
 minute apart because every restart is a fresh login to WhatsApp, and a
 logbook that stays down would otherwise log the device in again every few
 seconds, which is the kind of pattern that gets an account flagged.
@@ -82,5 +91,5 @@ seconds, which is the kind of pattern that gets an account flagged.
 Exit codes: 0 when stopped, 1 when a message could not be recorded or the
 session failed, 3 when another login replaced this one, 4 when the phone
 unlinked the device, 5 when WhatsApp refused the client's version, 6 when the
-logbook refused an entry, 75 when another process holds the folder, 78 for
+logbook refused an entry, 7 when the translator named another platform, 75 when another process holds the folder, 78 for
 bad configuration.

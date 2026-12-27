@@ -12,13 +12,7 @@ import 'support/fixtures.dart';
 
 /// What the translator makes of [bytes], as the session recorded them.
 Translation translated(Uint8List bytes) => const LinkedEventTranslator()
-    .translate(
-      RelayedEvent(
-        source: whatsAppLinkedSource,
-        receivedAt: DateTime.utc(2026, 12, 18),
-        bytes: bytes,
-      ),
-    )
+    .translate(RelayedEvent(source: whatsAppLinkedSource, bytes: bytes))
     .items
     .single;
 

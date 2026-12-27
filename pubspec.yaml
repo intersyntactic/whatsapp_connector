@@ -8,3 +8,20 @@ environment:
 
 workspace:
   - packages/relay
+
+# Until is_relayed_event_vocabulary 0.13.0, is_conversation_vocabulary 0.17.0
+# and is_node_vocabulary 0.1.1 are on pub.dev:
+# https://github.com/intersyntactic/relayed_event_vocabulary/pull/18
+dependency_overrides:
+  is_relayed_event_vocabulary:
+    git:
+      url: https://github.com/intersyntactic/relayed_event_vocabulary
+      ref: 5f9c4c56768f0bc438c100fa5c74b235945f1093
+  is_conversation_vocabulary:
+    git:
+      url: https://github.com/intersyntactic/conversation_vocabulary
+      ref: 9c58691761b27fbde94db5cc3be4644a97fea4f0
+  is_node_vocabulary:
+    git:
+      url: https://github.com/intersyntactic/node_vocabulary
+      ref: b72c08e2b372c36e44e9b1444f9ef4c65dcf799b

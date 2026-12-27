@@ -5,6 +5,16 @@ published: infra builds it from the tag. Versions start at 0.10.0 because
 `is_whatsapp_relay-v0.9.0` and earlier, tagged in whatsapp_business_connector,
 name the Cloud API relay, now `is_whatsapp_business_relay`.
 
+## 0.12.0
+
+- On is_relayed_event_vocabulary 0.13.0: each translated event of a message
+  is one `whatsapp-linked-event` entry holding the event, the sha256 of the
+  delivery and `translationFormat` 5, written as the start of a chain of its
+  own. The delivery itself and the time it arrived are no longer recorded,
+  and a message that translates to no event writes nothing.
+- A translation naming another platform writes nothing and stops the relay
+  with exit code 7, leaving the message on WhatsApp's server.
+
 ## 0.11.0
 
 - Each ending of the connection to WhatsApp is recorded as one

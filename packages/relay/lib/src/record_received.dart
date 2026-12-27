@@ -1,7 +1,7 @@
 /// How the session records each message whatsapp_client hands over: one
-/// `whatsapp-linked-event` entry per message, its translation in the head
-/// and the [LinkedDelivery] after it, written before the client may take
-/// the message as handled.
+/// `whatsapp-linked-event` entry per translated event, each the start of a
+/// chain of its own, written before the client may take the message as
+/// handled.
 library;
 
 import 'dart:async';
@@ -15,7 +15,8 @@ import 'package:whatsapp_client/whatsapp_client.dart';
 import 'linked_delivery.dart';
 import 'linked_event_translator.dart';
 
-/// Writes an entry of [kind] holding [body], as [LogbookWriter.write] does.
+/// Writes an entry of [kind] holding [body] as the start of a chain, as
+/// [LogbookWriter.write] does when given no previous entry.
 typedef WritesEntry = Future<WriteResult> Function(
   SenderWritableKind kind,
   List<int> body,
@@ -33,33 +34,53 @@ final class NotRecorded implements Exception {
   String toString() => 'not recorded: ${result.runtimeType}';
 }
 
+/// The translator named an address or actor on another platform at [item],
+/// so nothing of the message is written. The same message always translates
+/// the same way, so the message is left unhandled on the server until the
+/// translator is fixed.
+final class TranslatorNamedAnotherPlatform implements Exception {
+  const TranslatorNamedAnotherPlatform(this.item);
+
+  final int item;
+
+  @override
+  String toString() =>
+      'TRANSLATOR BUG: item $item names another platform, '
+      'so nothing of the message is written';
+}
+
 /// The `deliver` of a [MessageReceiver]: records each message received as
-/// the account at [account], with [write], and returns only once it is
-/// [Written] or [AlreadyRecorded]. Anything else throws [NotRecorded].
+/// the account at [account], with [write], and returns only once every
+/// entry is [Written] or [AlreadyRecorded]. A write that isn't throws
+/// [NotRecorded]; a translation naming another platform throws
+/// [TranslatorNamedAnotherPlatform] before anything is written.
 ///
-/// The entry is made from the message alone, so a message handed over again
-/// records the same address and key, and the docking station admits it once.
+/// Each entry is made from the message alone, so a message handed over
+/// again writes the same entries, and the logbook refuses each as a
+/// duplicate of the first.
 Future<void> Function(ReceivedMessage message) recordReceived({
   required AccountAddresses account,
   required WritesEntry write,
-  DateTime Function() now = DateTime.now,
 }) {
   return (message) async {
     final event = RelayedEvent(
       source: whatsAppLinkedSource,
-      receivedAt: now(),
       bytes: LinkedDelivery.of(message, account).encode(),
     );
-    final (kind, body) = encodeRelayedDelivery(
-      event,
-      translations: const LinkedEventTranslator().translate(event),
-    );
-    final result = await write(kind, body);
-    switch (result) {
-      case Written() || AlreadyRecorded():
-        return;
-      case NotTip() || WriteRefused() || WriteFailed() || Unanswered():
-        throw NotRecorded(result);
+    final translations = const LinkedEventTranslator().translate(event);
+    final entries = switch (encodeRelayedTranslations(event, translations)) {
+      EntriesToWrite(:final entries) => entries,
+      TranslationNamesAnotherPlatform(:final item) =>
+        throw TranslatorNamedAnotherPlatform(item),
+    };
+    for (final (kind, body) in entries) {
+      final result = await write(kind, body);
+      switch (result) {
+        case Written() || AlreadyRecorded():
+          continue;
+        case NotTip() || WriteRefused() || WriteFailed() || Unanswered():
+          throw NotRecorded(result);
+      }
     }
   };
 }
