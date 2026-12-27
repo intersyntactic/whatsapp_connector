@@ -87,6 +87,7 @@ void main() {
 
   Future<void> Function(ReceivedMessage) deliver({
     TranslatesRelayedEvents translator = const LinkedEventTranslator(),
+    int maxCopiesRunning = 8,
   }) => recordReceived(
     account: ours,
     write: LogbookWriter(logbook.path).write,
@@ -94,6 +95,7 @@ void main() {
     reportGap: (id, part, gap) => gaps.add((id, part, gap)),
     translator: translator,
     keepWithin: const Duration(milliseconds: 200),
+    maxCopiesRunning: maxCopiesRunning,
   );
 
   RelayedEventBytesSha256 shaOf(ReceivedMessage message) => RelayedEvent(
@@ -123,6 +125,7 @@ void main() {
     final message = received();
     await deliver()(message);
     expect(logbook.entries, hasLength(1));
+    await pumpEventQueue();
     expect(
       gaps.single.$3,
       isA<RawDeliveryNotKept>()
@@ -131,22 +134,65 @@ void main() {
     );
   });
 
-  test(
-    'a store that hangs is given up on at its time limit and reported',
-    () async {
-      store.mode = _StoreMode.hangs;
-      await deliver()(received()).timeout(const Duration(seconds: 2));
-      expect(logbook.entries, hasLength(1));
-      expect(
-        gaps.single.$3,
-        isA<RawDeliveryNotKept>().having(
-          (g) => g.errorType,
-          'type',
-          TimeoutException,
-        ),
-      );
-    },
-  );
+  test('a store that hangs never delays the message, and is reported at its '
+      'time limit', () async {
+    store.mode = _StoreMode.hangs;
+    await deliver()(received()).timeout(const Duration(milliseconds: 100));
+    expect(logbook.entries, hasLength(1));
+    expect(gaps, isEmpty);
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    expect(
+      gaps.single.$3,
+      isA<RawDeliveryNotKept>().having(
+        (g) => g.errorType,
+        'type',
+        TimeoutException,
+      ),
+    );
+  });
+
+  test('past the copies allowed to run, a copy is not started and is '
+      'reported', () async {
+    store.mode = _StoreMode.hangs;
+    final record = deliver(maxCopiesRunning: 2);
+    for (var n = 0; n < 3; n++) {
+      await record(received(id: '3EB0AAAAAAAAAAAAAAA$n'));
+    }
+    expect(store.started, 2);
+    final third = received(id: '3EB0AAAAAAAAAAAAAAA2');
+    expect(
+      gaps.single.$3,
+      isA<RawStoreBusy>()
+          .having((g) => g.running, 'running', 2)
+          .having((g) => g.bytesSha256, 'sha', shaOf(third)),
+    );
+  });
+
+  test('a finished copy frees its place', () async {
+    final record = deliver(maxCopiesRunning: 1);
+    for (var n = 0; n < 3; n++) {
+      await record(received(id: '3EB0AAAAAAAAAAAAAAA$n'));
+      await pumpEventQueue();
+    }
+    expect(store.kept, hasLength(3));
+    expect(gaps, isEmpty);
+  });
+
+  test('a reporter that throws is never taken for a translator bug', () async {
+    final record = recordReceived(
+      account: ours,
+      write: LogbookWriter(logbook.path).write,
+      keep: store,
+      reportGap: (id, part, gap) => gap is ItemUnreadable
+          ? throw StateError('stderr closed')
+          : gaps.add((id, part, gap)),
+    );
+    await expectLater(
+      record(received(chat: '123@newsletter')),
+      throwsA(isA<StateError>()),
+    );
+    expect(gaps, isEmpty);
+  });
 
   test('a message it cannot read writes nothing, is taken as handled, and is '
       'reported by id', () async {
@@ -467,9 +513,11 @@ final class _Store implements KeepsRawDeliveries {
   final _Logbook _logbook;
   _StoreMode mode = _StoreMode.keeps;
   final kept = <(RelayedEventBytesSha256, int)>[];
+  var started = 0;
 
   @override
   Future<void> keep(RelayedEvent event) async {
+    started++;
     switch (mode) {
       case _StoreMode.keeps:
         kept.add((event.bytesSha256, _logbook.entries.length));

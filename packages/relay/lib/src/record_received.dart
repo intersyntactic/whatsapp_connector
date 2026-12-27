@@ -71,29 +71,45 @@ final class TranslatorNamedAnotherPlatform extends RecordingGap {
       'delivery ${bytesSha256.hex} is written';
 }
 
-/// A bug in making, translating or encoding the message's delivery: it
-/// threw an [errorType], so nothing of the message is written. Its delivery
-/// is kept under [bytesSha256], or null when the delivery itself couldn't
-/// be made. Only the type is kept, since an error's text can quote what the
-/// message said.
+/// A bug in this relay's own encoding of the message as a delivery: it
+/// threw an [errorType] before there were bytes to translate or keep, so
+/// nothing of the message is written or kept, and only its id is left.
+///
+/// The message is still taken as handled. Handing it back would end the
+/// session on it at every login, holding every later message and every
+/// receipt behind it, for a bug that only a new release fixes; its id is
+/// enough to ask whoever sent it. Only the type is kept, since an error's
+/// text can quote what the message said.
+final class DeliveryNotMade extends RecordingGap {
+  const DeliveryNotMade(this.errorType);
+
+  final Type errorType;
+
+  @override
+  String toString() =>
+      'RELAY BUG: encoding the delivery threw $errorType, so nothing of the '
+      'message is written or kept';
+}
+
+/// A bug in translating or encoding the message's delivery: it threw an
+/// [errorType], so nothing of the message is written. Its delivery is kept
+/// under [bytesSha256]. Only the type is kept, since an error's text can
+/// quote what the message said.
 final class TranslationThrew extends RecordingGap {
   const TranslationThrew(this.errorType, this.bytesSha256);
 
   final Type errorType;
-  final RelayedEventBytesSha256? bytesSha256;
+  final RelayedEventBytesSha256 bytesSha256;
 
   @override
   String toString() =>
-      'TRANSLATOR BUG: threw $errorType, so nothing of '
-      '${switch (bytesSha256) {
-        final sha? => 'delivery ${sha.hex}',
-        null => 'the message, whose delivery could not be made,',
-      }} is written';
+      'TRANSLATOR BUG: threw $errorType, so nothing of delivery '
+      '${bytesSha256.hex} is written';
 }
 
 /// The copy of the delivery under [bytesSha256] wasn't kept: the store
-/// threw an [errorType], or took longer than its time limit. Its entries,
-/// if any, are written.
+/// threw an [errorType], or took longer than its time limit, which may
+/// leave the copy running. Its entries, if any, are written.
 final class RawDeliveryNotKept extends RecordingGap {
   const RawDeliveryNotKept(this.bytesSha256, this.errorType);
 
@@ -104,21 +120,37 @@ final class RawDeliveryNotKept extends RecordingGap {
   String toString() => 'RAW DELIVERY NOT KEPT ${bytesSha256.hex}: $errorType';
 }
 
+/// The copy of the delivery under [bytesSha256] wasn't started: [running]
+/// copies, as many as are allowed, were still running, as they are when
+/// the store has stopped answering.
+final class RawStoreBusy extends RecordingGap {
+  const RawStoreBusy(this.bytesSha256, this.running);
+
+  final RelayedEventBytesSha256 bytesSha256;
+  final int running;
+
+  @override
+  String toString() =>
+      'RAW DELIVERY NOT KEPT ${bytesSha256.hex}: $running copies still running';
+}
+
 /// The `deliver` of a [MessageReceiver]: records each message received as
-/// the account at [account], with [write], then keeps its delivery with
-/// [keep], and returns only once every entry is [Written] or
-/// [AlreadyRecorded]. A write that isn't throws [NotRecorded], so the
-/// message is handed over again, and is kept then.
+/// the account at [account], with [write], and returns once every entry is
+/// [Written] or [AlreadyRecorded]. A write that isn't throws [NotRecorded],
+/// so the message is handed over again.
 ///
 /// A message the translator can't read, translates naming another
-/// platform, or throws on, would do the same every time, so it is kept and
-/// taken as handled, and [reportGap] is told its id, its part and what is
-/// missing. Holding it back instead would stop every later message, and
-/// every receipt the server holds behind it, on one that anyone can send.
+/// platform, or throws on, would do the same every time, so it is taken as
+/// handled, and [reportGap] is told its id, its part and what is missing.
+/// Holding it back instead would stop every later message, and every
+/// receipt the server holds behind it, on one that anyone can send.
 ///
-/// A copy that fails or takes longer than [keepWithin] is reported and
-/// never holds the message back: the copy is for checking later, and the
-/// entries are what count.
+/// Once a message is written, or found to have nothing to write, its
+/// delivery is copied with [keep] without waiting: the copy is for checking
+/// later, and never delays the message. A copy that fails or runs past
+/// [keepWithin] is reported; one that runs past it may still be running,
+/// so at most [maxCopiesRunning] are, and past that a copy isn't started
+/// and is reported.
 ///
 /// Each entry is made from the message alone, so a message handed over
 /// again writes the same entries, and the logbook refuses each as a
@@ -130,17 +162,45 @@ Future<void> Function(ReceivedMessage message) recordReceived({
   required void Function(MessageId id, int? part, RecordingGap gap) reportGap,
   TranslatesRelayedEvents translator = const LinkedEventTranslator(),
   Duration keepWithin = const Duration(seconds: 5),
+  int maxCopiesRunning = 8,
 }) {
+  var copiesRunning = 0;
   return (message) async {
     void gap(RecordingGap g) => reportGap(message.id, message.part, g);
 
-    Future<void> kept(RelayedEvent event) async {
+    /// Starts copying [event]'s delivery, reporting how it ends.
+    void startCopy(RelayedEvent event) {
+      final sha = event.bytesSha256;
+      if (copiesRunning >= maxCopiesRunning) {
+        gap(RawStoreBusy(sha, copiesRunning));
+        return;
+      }
+      copiesRunning++;
+      final Future<void> copy;
       try {
-        await keep.keep(event).timeout(keepWithin);
+        copy = keep.keep(event);
         // Catches an Error too: a store's bug must not hold the message.
       } on Object catch (e) {
-        gap(RawDeliveryNotKept(event.bytesSha256, e.runtimeType));
+        copiesRunning--;
+        gap(RawDeliveryNotKept(sha, e.runtimeType));
+        return;
       }
+      unawaited(
+        copy
+            .whenComplete(() => copiesRunning--)
+            .timeout(keepWithin)
+            .then<void>(
+              (_) {},
+              onError: (Object e) {
+                // Off the message's path, an error nothing catches would
+                // end the process, and a reporter that throws has nowhere
+                // to say so.
+                try {
+                  gap(RawDeliveryNotKept(sha, e.runtimeType));
+                } on Object catch (_) {}
+              },
+            ),
+      );
     }
 
     final RelayedEvent event;
@@ -151,30 +211,33 @@ Future<void> Function(ReceivedMessage message) recordReceived({
       );
       // Catches an Error too: a message's fields are a stranger's.
     } on Object catch (e) {
-      gap(TranslationThrew(e.runtimeType, null));
+      gap(DeliveryNotMade(e.runtimeType));
       return;
     }
     final sha = event.bytesSha256;
-    final List<(SenderWritableKind, Uint8List)> entries;
+    final found = <RecordingGap>[];
+    List<(SenderWritableKind, Uint8List)> entries;
     try {
       final translations = translator.translate(event);
       for (final (item, translation) in translations.items.indexed) {
-        if (translation is Unreadable) gap(ItemUnreadable(item, sha));
+        if (translation is Unreadable) found.add(ItemUnreadable(item, sha));
       }
       entries = switch (encodeRelayedTranslations(event, translations)) {
         EntriesToWrite(:final entries) => entries,
         TranslationNamesAnotherPlatform(:final item) => () {
-          gap(TranslatorNamedAnotherPlatform(item, sha));
+          found.add(TranslatorNamedAnotherPlatform(item, sha));
           return const <(SenderWritableKind, Uint8List)>[];
         }(),
       };
       // Catches an Error too: a parser fed a stranger's bytes most often
       // fails with a RangeError or StateError.
     } on Object catch (e) {
-      gap(TranslationThrew(e.runtimeType, sha));
-      await kept(event);
-      return;
+      found.add(TranslationThrew(e.runtimeType, sha));
+      entries = const [];
     }
+    // Reported outside the catch, so a reporter that throws is never taken
+    // for a translator bug.
+    found.forEach(gap);
     for (final (kind, body) in entries) {
       final result = await write(kind, body);
       switch (result) {
@@ -184,6 +247,6 @@ Future<void> Function(ReceivedMessage message) recordReceived({
           throw NotRecorded(result);
       }
     }
-    await kept(event);
+    startCopy(event);
   };
 }
