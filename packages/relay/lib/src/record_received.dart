@@ -6,7 +6,7 @@ library;
 
 import 'dart:async';
 
-import 'package:is_logbook_client/is_logbook_client.dart';
+import 'package:is_logbook_client/is_logbook_client.dart' hide Unreadable;
 import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart'
     show SenderWritableKind;
 import 'package:is_relayed_event_vocabulary/is_relayed_event_vocabulary.dart';
@@ -55,12 +55,18 @@ final class TranslatorNamedAnotherPlatform implements Exception {
 /// [NotRecorded]; a translation naming another platform throws
 /// [TranslatorNamedAnotherPlatform] before anything is written.
 ///
+/// A message with an item the translator can't read is still taken as
+/// handled, since it would read the same every time; [reportUnreadable] is
+/// told the message's id, its part and the item, and nothing of what it
+/// said.
+///
 /// Each entry is made from the message alone, so a message handed over
 /// again writes the same entries, and the logbook refuses each as a
 /// duplicate of the first.
 Future<void> Function(ReceivedMessage message) recordReceived({
   required AccountAddresses account,
   required WritesEntry write,
+  required void Function(MessageId id, int? part, int item) reportUnreadable,
 }) {
   return (message) async {
     final event = RelayedEvent(
@@ -68,6 +74,11 @@ Future<void> Function(ReceivedMessage message) recordReceived({
       bytes: LinkedDelivery.of(message, account).encode(),
     );
     final translations = const LinkedEventTranslator().translate(event);
+    for (final (item, translation) in translations.items.indexed) {
+      if (translation is Unreadable) {
+        reportUnreadable(message.id, message.part, item);
+      }
+    }
     final entries = switch (encodeRelayedTranslations(event, translations)) {
       EntriesToWrite(:final entries) => entries,
       TranslationNamesAnotherPlatform(:final item) =>

@@ -12,6 +12,8 @@ name the Cloud API relay, now `is_whatsapp_business_relay`.
   delivery and `translationFormat` 5, written as the start of a chain of its
   own. The delivery itself and the time it arrived are no longer recorded,
   and a message that translates to no event writes nothing.
+- A message the translator can't read is reported on stderr by id, part and
+  item (`recordReceived`'s `reportUnreadable`), since nothing else keeps it.
 - A translation naming another platform writes nothing and stops the relay
   with exit code 7, leaving the message on WhatsApp's server.
 

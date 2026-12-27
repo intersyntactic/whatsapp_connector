@@ -77,8 +77,26 @@ void main() {
   setUp(() async => logbook = await _Logbook.start());
   tearDown(() => logbook.stop());
 
-  Future<void> Function(ReceivedMessage) deliver() =>
-      recordReceived(account: ours, write: LogbookWriter(logbook.path).write);
+  final unreadable = <(MessageId, int?, int)>[];
+  setUp(unreadable.clear);
+
+  Future<void> Function(ReceivedMessage) deliver() => recordReceived(
+    account: ours,
+    write: LogbookWriter(logbook.path).write,
+    reportUnreadable: (id, part, item) => unreadable.add((id, part, item)),
+  );
+
+  test('a message it cannot read writes nothing, is taken as handled, and is '
+      'reported by id', () async {
+    await deliver()(received(chat: '123@newsletter'));
+    expect(logbook.entries, isEmpty);
+    expect(unreadable, [(MessageId.parse('3EB0AAAAAAAAAAAAAAAA')!, 0, 0)]);
+  });
+
+  test('a message it reads reports nothing unreadable', () async {
+    await deliver()(received());
+    expect(unreadable, isEmpty);
+  });
 
   test(
     'records a message as one whatsapp-linked-event entry, a chain '

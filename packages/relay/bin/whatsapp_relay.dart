@@ -76,6 +76,10 @@ Future<void> main() async {
       deliver: recordReceived(
         account: addressesOf(account),
         write: writer.write,
+        reportUnreadable: (id, part, item) => stderr.writeln(
+          'message $id part $part item $item unreadable: '
+          'acknowledged, and nothing of it is kept',
+        ),
       ),
     ),
     askPhoneToResend: true,

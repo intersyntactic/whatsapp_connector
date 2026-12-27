@@ -26,8 +26,9 @@ spare number, never your own.
   again writes the same entry, which the logbook refuses as a duplicate and
   the relay takes as written.
 - A message the translator finds unreadable, or with nothing to admit,
-  writes no entry and is still acknowledged: nothing of it is kept anywhere,
-  so no such message can stop the session.
+  writes no entry and is still acknowledged, so no such message can stop
+  the session. Nothing of it is kept anywhere; an unreadable one is reported
+  on stderr by its id, part and item, never by what it said.
 - A translation that names an address or actor on another platform is a bug
   in the translator. Nothing of that message is written; the relay reports
   it on stderr and stops with exit code 7, leaving the message on
