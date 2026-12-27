@@ -9,6 +9,7 @@ import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart' show Kind;
 import 'package:is_relayed_event_vocabulary/is_relayed_event_vocabulary.dart';
 import 'package:is_whatsapp_relay/is_whatsapp_relay.dart';
 import 'package:test/test.dart';
+import 'package:whatsapp_client/wa_e2e.dart' as e2e;
 import 'package:whatsapp_client/whatsapp_client.dart';
 
 import 'support/fixtures.dart';
@@ -115,6 +116,97 @@ void main() {
       );
     },
   );
+
+  for (final (name, message) in [
+    ('a one-to-one text', received()),
+    (
+      'a text by phone number alone',
+      received(chat: theirPhone, sender: theirPhone),
+    ),
+    ('a group text', received(chat: groupJid)),
+    (
+      'a group text mentioning the account',
+      received(
+        chat: groupJid,
+        message: extended('hi', mentions: [ourLid]),
+      ),
+    ),
+    (
+      'a quote naming its author',
+      received(
+        message: extended(
+          'agreed',
+          quotesId: '3EB0BBBBBBBBBBBBBBBB',
+          quotesAuthor: theirLid,
+          quotedText: 'shall we?',
+        ),
+      ),
+    ),
+    (
+      'a group quote of the account',
+      received(
+        chat: groupJid,
+        message: extended(
+          'yes',
+          quotesId: '3EB0BBBBBBBBBBBBBBBB',
+          quotesAuthor: ourLid,
+          quotedText: 'ok?',
+        ),
+      ),
+    ),
+    (
+      'a quote whose author is a phone number',
+      received(
+        chat: groupJid,
+        message: extended(
+          'yes',
+          quotesId: '3EB0BBBBBBBBBBBBBBBB',
+          quotesAuthor: theirPhone,
+          quotedText: 'ok?',
+        ),
+      ),
+    ),
+    (
+      'an edit',
+      received(
+        message: e2e.Message()
+          ..protocolMessage = (e2e.ProtocolMessage()
+            ..type = e2e.ProtocolMessage_Type.MESSAGE_EDIT
+            ..editedMessage = extended(
+              'fixed',
+              quotesId: '3EB0BBBBBBBBBBBBBBBB',
+              quotesAuthor: theirLid,
+              quotedText: 'typo',
+            )),
+      ),
+    ),
+  ]) {
+    test(
+      '$name names only whatsapp-linked, so it is encoded and reads back',
+      () {
+        final event = RelayedEvent(
+          source: whatsAppLinkedSource,
+          bytes: recorded(message),
+        );
+        final entries = switch (encodeRelayedTranslations(
+          event,
+          const LinkedEventTranslator().translate(event),
+        )) {
+          EntriesToWrite(:final entries) => entries,
+          TranslationNamesAnotherPlatform(:final item) => fail(
+            'item $item names another platform',
+          ),
+        };
+        expect(entries, isNotEmpty);
+        for (final (kind, body) in entries) {
+          expect(
+            RelayedTranslation.read(ObjectId.of(body), kind, body),
+            isA<EntryRead>(),
+          );
+        }
+      },
+    );
+  }
 
   test('a delivery names the same event identities on every path in: '
       'first, handed over again, and after other messages', () {
