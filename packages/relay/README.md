@@ -22,6 +22,8 @@ spare number, never your own.
 - A message is acknowledged to WhatsApp only once each of its entries is
   written. A write that fails ends the session with exit code 1, so WhatsApp
   keeps the message and hands it over again when the session starts again.
+  Until then WhatsApp also holds back every receipt for the device, since
+  it holds them behind any message the device hasn't acknowledged.
   Each entry is the start of a chain of its own, so a message handed over
   again writes the same entry, which the logbook refuses as a duplicate and
   the relay takes as written.
