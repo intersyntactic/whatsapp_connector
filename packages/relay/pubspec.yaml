@@ -20,6 +20,7 @@ dependencies:
   is_logbook_client: ^0.16.0
   is_logbook_vocabulary: ^0.11.0
   is_node_vocabulary: ^0.1.1
+  is_relay: ^0.25.0
   is_relayed_event_vocabulary: ^0.13.0
   whatsapp_client:
     git:

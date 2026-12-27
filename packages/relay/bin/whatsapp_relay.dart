@@ -10,6 +10,10 @@
 ///   LOGBOOK_SOCKET=/path           the logbook writer's socket, an absolute
 ///                                  path; its sender table must let this
 ///                                  user send `whatsapp-linked-event`
+///   RAW_DELIVERIES_ROOT=/path      where each delivery's bytes are kept for
+///                                  30 days under their sha256: a folder of
+///                                  its own, mode 0700, owned by this user,
+///                                  outside the logbook and its backups
 ///
 /// A message is acknowledged to WhatsApp only once its entry is written. If
 /// a write fails the session ends with exit code 1, so the message stays on
@@ -27,6 +31,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:is_logbook_client/is_logbook_client.dart';
+import 'package:is_relay/is_relay.dart'
+    show Opened, RawDeliveriesInDayFolders, RootRefused;
 import 'package:is_whatsapp_relay/is_whatsapp_relay.dart';
 import 'package:whatsapp_client/whatsapp_client.dart';
 
@@ -54,6 +60,15 @@ Future<void> main() async {
     _abort('LOGBOOK_SOCKET is not an absolute path');
   }
 
+  final rawDeliveries = switch (RawDeliveriesInDayFolders.openFromEnvironment(
+    env,
+  )) {
+    Opened(:final store) => store,
+    RootRefused(:final reason) => _abort(
+      '${RawDeliveriesInDayFolders.rootVariable}: ${reason.why}',
+    ),
+  };
+
   final device = await DeviceFolder.open(Directory(folderPath));
   if (device == null) {
     stderr.writeln('abort: $folderPath is held by another process');
@@ -76,9 +91,9 @@ Future<void> main() async {
       deliver: recordReceived(
         account: addressesOf(account),
         write: writer.write,
-        reportNotKept: (id, part, why) => stderr.writeln(
-          'message $id part $part acknowledged with nothing kept: $why',
-        ),
+        keep: rawDeliveries,
+        reportGap: (id, part, gap) =>
+            stderr.writeln('message $id part $part: $gap'),
       ),
     ),
     askPhoneToResend: true,

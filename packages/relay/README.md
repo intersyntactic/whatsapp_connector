@@ -27,24 +27,31 @@ spare number, never your own.
   Each entry is the start of a chain of its own, so a message handed over
   again writes the same entry, which the logbook refuses as a duplicate and
   the relay takes as written.
+- Each message it acknowledges is kept for 30 days outside the logbook, in
+  `RAW_DELIVERIES_ROOT`, as the bytes the translator read, named by the
+  sha256 its entries carry, so a translation can be checked by translating
+  them again. A message is kept only after its entries are written, so one
+  that is handed over again is kept then. A copy that fails, or takes more
+  than 5 seconds, is reported on stderr as `RAW DELIVERY NOT KEPT` with the
+  sha256, and never holds the message back.
 - A message the translator finds unreadable, or with nothing to admit,
-  writes no entry and is still acknowledged, so no such message can stop
-  the session. Nothing of it is kept anywhere; an unreadable one is reported
-  on stderr by its id, part and item, never by what it said.
+  writes no entry and is still acknowledged and kept, so no such message
+  can stop the session. An unreadable one is reported on stderr by its id,
+  part, item and sha256, never by what it said.
 - A translation that names an address or actor on another platform is a bug
   in the translator. Nothing of that message is written; the relay reports
-  it on stderr with the sha256 of the delivery, and acknowledges it like
-  an unreadable one. So is a message the translator throws on, reported by
-  the error's type alone. Holding any of these back would stop every later
+  it on stderr with the sha256 of the delivery, and keeps and acknowledges
+  it like an unreadable one. So is a message the translator throws on,
+  reported by the error's type and the sha256 alone. Holding any of these back would stop every later
   message behind one that anyone can send, and WhatsApp also holds back
   every receipt for the device behind a message it hasn't acknowledged.
 - The setup messages the account's own phone sends after linking (history
   sync notices, app state keys) are acknowledged with nothing written.
 - The translator reads only who sent it where, the text, whom it mentions
-  and what it quotes, with the account's own addresses, and the logbook
-  keeps only the event it makes of them. Keys the phone shares with its
-  devices (app state keys, group sender keys, media keys) never reach the
-  logbook. Disappearing, view-once, edited and captioned texts are unwrapped
+  and what it quotes, with the account's own addresses. Those fields are
+  all the raw store keeps, and the logbook keeps only the event the
+  translator makes of them. Keys the phone shares with its devices (app
+  state keys, group sender keys, media keys) never reach either. Disappearing, view-once, edited and captioned texts are unwrapped
   first.
 - A text someone else sent is something said. In a one-to-one chat it is
   always for the agent; in a group it is when it mentions the account or
@@ -82,6 +89,7 @@ screen. Then:
 ```
 WHATSAPP_DEVICE_FOLDER=<the linked device's folder> \
 LOGBOOK_SOCKET=<the logbook writer's socket, an absolute path> \
+RAW_DELIVERIES_ROOT=<a folder of its own, mode 0700, outside the logbook and its backups> \
   dart run is_whatsapp_relay:whatsapp_relay
 ```
 

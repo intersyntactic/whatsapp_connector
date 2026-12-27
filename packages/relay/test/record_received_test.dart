@@ -8,6 +8,7 @@ import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart'
     show AddressInExternalSystem;
 import 'package:is_logbook_client/is_logbook_client.dart';
 import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart' show Kind;
+import 'package:is_relay/is_relay.dart' show KeepsRawDeliveries;
 import 'package:is_relayed_event_vocabulary/is_relayed_event_vocabulary.dart';
 import 'package:is_whatsapp_relay/is_whatsapp_relay.dart';
 import 'package:test/test.dart';
@@ -79,41 +80,100 @@ void main() {
   setUp(() async => logbook = await _Logbook.start());
   tearDown(() => logbook.stop());
 
-  final notKept = <(MessageId, int?, NotKept)>[];
-  setUp(notKept.clear);
+  final gaps = <(MessageId, int?, RecordingGap)>[];
+  setUp(gaps.clear);
+  late _Store store;
+  setUp(() => store = _Store(logbook));
 
-  Future<void> Function(ReceivedMessage) deliver() => recordReceived(
+  Future<void> Function(ReceivedMessage) deliver({
+    TranslatesRelayedEvents translator = const LinkedEventTranslator(),
+  }) => recordReceived(
     account: ours,
     write: LogbookWriter(logbook.path).write,
-    reportNotKept: (id, part, why) => notKept.add((id, part, why)),
+    keep: store,
+    reportGap: (id, part, gap) => gaps.add((id, part, gap)),
+    translator: translator,
+    keepWithin: const Duration(milliseconds: 200),
+  );
+
+  RelayedEventBytesSha256 shaOf(ReceivedMessage message) => RelayedEvent(
+    source: whatsAppLinkedSource,
+    bytes: recorded(message),
+  ).bytesSha256;
+
+  test('a message is kept under its sha256, only after its entry is '
+      'written', () async {
+    final message = received();
+    await deliver()(message);
+    final (sha, entriesWhenKept) = store.kept.single;
+    expect(sha, shaOf(message));
+    expect(entriesWhenKept, 1);
+    expect(gaps, isEmpty);
+  });
+
+  test('a message whose entry is not written is not kept, since it comes '
+      'again', () async {
+    logbook.answer = _Answer.failed;
+    await expectLater(deliver()(received()), throwsA(isA<NotRecorded>()));
+    expect(store.kept, isEmpty);
+  });
+
+  test('a store that throws is reported and holds nothing back', () async {
+    store.mode = _StoreMode.throws;
+    final message = received();
+    await deliver()(message);
+    expect(logbook.entries, hasLength(1));
+    expect(
+      gaps.single.$3,
+      isA<RawDeliveryNotKept>()
+          .having((g) => g.bytesSha256, 'sha', shaOf(message))
+          .having((g) => g.errorType, 'type', FileSystemException),
+    );
+  });
+
+  test(
+    'a store that hangs is given up on at its time limit and reported',
+    () async {
+      store.mode = _StoreMode.hangs;
+      await deliver()(received()).timeout(const Duration(seconds: 2));
+      expect(logbook.entries, hasLength(1));
+      expect(
+        gaps.single.$3,
+        isA<RawDeliveryNotKept>().having(
+          (g) => g.errorType,
+          'type',
+          TimeoutException,
+        ),
+      );
+    },
   );
 
   test('a message it cannot read writes nothing, is taken as handled, and is '
       'reported by id', () async {
-    await deliver()(received(chat: '123@newsletter'));
+    final message = received(chat: '123@newsletter');
+    await deliver()(message);
     expect(logbook.entries, isEmpty);
-    final (id, part, why) = notKept.single;
+    final (id, part, why) = gaps.single;
     expect(id, MessageId.parse('3EB0AAAAAAAAAAAAAAAA'));
     expect(part, 0);
-    expect(why, isA<ItemUnreadable>().having((w) => w.item, 'item', 0));
+    expect(
+      why,
+      isA<ItemUnreadable>()
+          .having((w) => w.item, 'item', 0)
+          .having((w) => w.bytesSha256, 'sha', shaOf(message)),
+    );
+    expect(store.kept.single.$1, shaOf(message));
   });
 
   test('a translation naming another platform writes nothing, is taken as '
       'handled, and is reported with its delivery\'s sha256', () async {
     final message = received();
-    await recordReceived(
-      account: ours,
-      write: LogbookWriter(logbook.path).write,
-      reportNotKept: (id, part, why) => notKept.add((id, part, why)),
-      translator: const _NamesSlack(),
-    )(message);
+    await deliver(translator: const _NamesSlack())(message);
     expect(logbook.entries, isEmpty);
-    final (id, _, why) = notKept.single;
+    final (id, _, why) = gaps.single;
     expect(id, message.id);
-    final sha256 = RelayedEvent(
-      source: whatsAppLinkedSource,
-      bytes: recorded(message),
-    ).bytesSha256;
+    final sha256 = shaOf(message);
+    expect(store.kept.single.$1, sha256);
     expect(
       why,
       isA<TranslatorNamedAnotherPlatform>()
@@ -140,28 +200,27 @@ void main() {
         ),
       );
       expect(logbook.entries, isEmpty);
-      expect(notKept, isEmpty);
+      expect(gaps, isEmpty);
     });
   }
 
   test('a translator that throws writes nothing, is taken as handled, and is '
       'reported by the error\'s type alone', () async {
-    await recordReceived(
-      account: ours,
-      write: LogbookWriter(logbook.path).write,
-      reportNotKept: (id, part, why) => notKept.add((id, part, why)),
-      translator: const _Throws(),
-    )(received());
+    final message = received();
+    await deliver(translator: const _Throws())(message);
     expect(logbook.entries, isEmpty);
     expect(
-      notKept.single.$3,
-      isA<TranslationThrew>().having((w) => w.errorType, 'type', RangeError),
+      gaps.single.$3,
+      isA<TranslationThrew>()
+          .having((w) => w.errorType, 'type', RangeError)
+          .having((w) => w.bytesSha256, 'sha', shaOf(message)),
     );
+    expect(store.kept.single.$1, shaOf(message));
   });
 
   test('a message it reads reports nothing unreadable', () async {
     await deliver()(received());
-    expect(notKept, isEmpty);
+    expect(gaps, isEmpty);
   });
 
   test(
@@ -396,4 +455,28 @@ final class _Throws implements TranslatesRelayedEvents {
   @override
   Translations translate(RelayedEvent event) =>
       throw RangeError('a parser read past the end');
+}
+
+enum _StoreMode { keeps, throws, hangs }
+
+/// A raw store that notes each sha256 it keeps, with how many entries the
+/// logbook held then.
+final class _Store implements KeepsRawDeliveries {
+  _Store(this._logbook);
+
+  final _Logbook _logbook;
+  _StoreMode mode = _StoreMode.keeps;
+  final kept = <(RelayedEventBytesSha256, int)>[];
+
+  @override
+  Future<void> keep(RelayedEvent event) async {
+    switch (mode) {
+      case _StoreMode.keeps:
+        kept.add((event.bytesSha256, _logbook.entries.length));
+      case _StoreMode.throws:
+        throw const FileSystemException('disk full');
+      case _StoreMode.hangs:
+        await Completer<void>().future;
+    }
+  }
 }

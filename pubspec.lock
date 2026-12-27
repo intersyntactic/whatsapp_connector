@@ -243,6 +243,15 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.2.0"
+  is_relay:
+    dependency: "direct overridden"
+    description:
+      path: "."
+      ref: "12889bad26582b193fc1aa236b609e6227d1086e"
+      resolved-ref: "12889bad26582b193fc1aa236b609e6227d1086e"
+      url: "https://github.com/intersyntactic/relay"
+    source: git
+    version: "0.25.0"
   is_relayed_event_vocabulary:
     dependency: "direct overridden"
     description:
