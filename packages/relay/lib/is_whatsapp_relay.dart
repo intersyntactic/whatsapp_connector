@@ -8,4 +8,5 @@ export 'src/linked_delivery.dart';
 export 'src/linked_disconnection.dart';
 export 'src/linked_event_translator.dart';
 export 'src/linked_jid.dart';
+export 'src/raw_delivery_copies.dart';
 export 'src/record_received.dart';

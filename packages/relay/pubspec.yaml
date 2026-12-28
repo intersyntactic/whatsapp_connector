@@ -3,7 +3,7 @@ description: >
   WhatsApp's relay: a linked device logged in with whatsapp_client,
   recording each message it receives in the logbook with what it means.
   It receives only; it never sends.
-version: 0.11.0
+version: 0.12.0
 repository: https://github.com/intersyntactic/whatsapp_connector
 publish_to: none
 resolution: workspace
@@ -16,11 +16,12 @@ executables:
 
 dependencies:
   checked_json: ^0.7.6
-  is_conversation_vocabulary: ^0.14.0
-  is_logbook_client: ^0.16.0
-  is_logbook_vocabulary: ^0.11.0
-  is_node_vocabulary: ^0.1.0
-  is_relayed_event_vocabulary: ^0.12.0
+  is_conversation_vocabulary: ^0.17.0
+  is_logbook_client: ^0.17.0
+  is_logbook_vocabulary: ^0.12.0
+  is_node_vocabulary: ^0.1.1
+  is_relay: ^0.25.0
+  is_relayed_event_vocabulary: ^0.13.0
   whatsapp_client:
     git:
       url: https://github.com/enspyrco/whatsapp_client

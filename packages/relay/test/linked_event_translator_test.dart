@@ -12,13 +12,7 @@ import 'support/fixtures.dart';
 
 /// What the translator makes of [bytes], as the session recorded them.
 Translation translated(Uint8List bytes) => const LinkedEventTranslator()
-    .translate(
-      RelayedEvent(
-        source: whatsAppLinkedSource,
-        receivedAt: DateTime.utc(2026, 12, 18),
-        bytes: bytes,
-      ),
-    )
+    .translate(RelayedEvent(source: whatsAppLinkedSource, bytes: bytes))
     .items
     .single;
 
@@ -418,6 +412,37 @@ void main() {
     ) as Map<String, Object?>)['content']; // cast-ok: the test's own encoding
     expect(content, {'kind': 'not-text'});
   });
+
+  for (final (where, chat) in [
+    ('to someone else', theirLid),
+    ('in a group', groupJid),
+    ('to itself', ourLid),
+  ]) {
+    test('a message this account sent $where keeps nothing of what it said, '
+        'whom it mentions or what it quotes', () {
+      final json = jsonDecode(
+        utf8.decode(
+          recorded(
+            received(
+              chat: chat,
+              sender: ourLid,
+              fromThisAccount: true,
+              message: extended(
+                'private words',
+                mentions: [theirPhone],
+                quotesId: '3EB0BBBBBBBBBBBBBBBB',
+                quotesAuthor: theirPhone,
+                quotedText: 'quoted words',
+              ),
+            ),
+          ),
+        ),
+      ) as Map<String, Object?>; // cast-ok: the test's own encoding
+      expect(json['content'], {'kind': 'not-text'});
+      expect(json['chat'], chat);
+      expect(json['fromThisAccount'], isTrue);
+    });
+  }
 
   test('the delivery reads back as it was recorded', () {
     final bytes = recorded(
