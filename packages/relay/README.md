@@ -83,8 +83,10 @@ spare number, never your own.
   with, base64 of its binary XML. A write that fails is reported on stderr
   and doesn't hold up the reconnect or the exit.
 - A message the account itself sent, from its phone or another device, is
-  never admitted, so the agent never hears itself. Media, polls, reactions
-  and other content are recorded but admit nothing yet.
+  never admitted, so the agent never hears itself. The raw store keeps its
+  id, when it was sent and to which chat, but not what it said, whom it
+  mentions or what it quotes. A status update is kept the same way. Media,
+  polls, reactions and other content are recorded but admit nothing yet.
 
 ## Linking and running it
 

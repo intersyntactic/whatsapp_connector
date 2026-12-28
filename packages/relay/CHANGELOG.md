@@ -18,6 +18,8 @@ name the Cloud API relay, now `is_whatsapp_business_relay`.
   8 run at once, the rest wait their turn, and the relay waits for them
   before it stops (`RawDeliveryCopies`). The relay refuses to start (78) without a root it can own
   alone.
+- A message the account itself sent is kept without its text, mentions or
+  quote, as a status update already was: the agent sees neither.
 - What is missing from what was recorded of an acknowledged message is
   reported on stderr (`recordReceived`'s `reportGap`): an unreadable item,
   or a copy that wasn't kept, with the delivery's sha256.

@@ -114,9 +114,11 @@ final class LinkedDelivery {
       final request? => WireText.of(request.value),
       null => null,
     },
-    // A status update is posted to all of a person's contacts, never to
-    // the agent, so nothing it said is kept.
-    content: message.chat.server == JidServer.broadcast
+    // Nothing is kept of what a message said when it was never for the
+    // agent: one this account sent, or a status update, which is posted to
+    // all of a person's contacts.
+    content:
+        message.fromThisAccount || message.chat.server == JidServer.broadcast
         ? const LinkedNotText()
         : LinkedContent.of(message.content),
   );

@@ -413,6 +413,37 @@ void main() {
     expect(content, {'kind': 'not-text'});
   });
 
+  for (final (where, chat) in [
+    ('to someone else', theirLid),
+    ('in a group', groupJid),
+    ('to itself', ourLid),
+  ]) {
+    test('a message this account sent $where keeps nothing of what it said, '
+        'whom it mentions or what it quotes', () {
+      final json = jsonDecode(
+        utf8.decode(
+          recorded(
+            received(
+              chat: chat,
+              sender: ourLid,
+              fromThisAccount: true,
+              message: extended(
+                'private words',
+                mentions: [theirPhone],
+                quotesId: '3EB0BBBBBBBBBBBBBBBB',
+                quotesAuthor: theirPhone,
+                quotedText: 'quoted words',
+              ),
+            ),
+          ),
+        ),
+      ) as Map<String, Object?>; // cast-ok: the test's own encoding
+      expect(json['content'], {'kind': 'not-text'});
+      expect(json['chat'], chat);
+      expect(json['fromThisAccount'], isTrue);
+    });
+  }
+
   test('the delivery reads back as it was recorded', () {
     final bytes = recorded(
       received(chat: theirPhone, chatInOtherForm: theirLid),
