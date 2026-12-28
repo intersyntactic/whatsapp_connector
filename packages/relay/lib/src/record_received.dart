@@ -10,12 +10,12 @@ import 'dart:typed_data' show Uint8List;
 import 'package:is_logbook_client/is_logbook_client.dart' hide Unreadable;
 import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart'
     show SenderWritableKind;
-import 'package:is_relay/is_relay.dart' show KeepsRawDeliveries;
 import 'package:is_relayed_event_vocabulary/is_relayed_event_vocabulary.dart';
 import 'package:whatsapp_client/whatsapp_client.dart';
 
 import 'linked_delivery.dart';
 import 'linked_event_translator.dart';
+import 'raw_delivery_copies.dart';
 
 /// Writes an entry of [kind] holding [body] as the start of a chain, as
 /// [LogbookWriter.write] does when given no previous entry.
@@ -120,9 +120,9 @@ final class RawDeliveryNotKept extends RecordingGap {
   String toString() => 'RAW DELIVERY NOT KEPT ${bytesSha256.hex}: $errorType';
 }
 
-/// The copy of the delivery under [bytesSha256] wasn't started: [running]
-/// copies, as many as are allowed, were still running, as they are when
-/// the store has stopped answering.
+/// The copy of the delivery under [bytesSha256] wasn't started: its time ran
+/// out while it waited behind [running] copies, as many as are allowed, as
+/// happens when the store has stopped answering.
 final class RawStoreBusy extends RecordingGap {
   const RawStoreBusy(this.bytesSha256, this.running);
 
@@ -145,12 +145,9 @@ final class RawStoreBusy extends RecordingGap {
 /// Holding it back instead would stop every later message, and every
 /// receipt the server holds behind it, on one that anyone can send.
 ///
-/// Once a message is written, or found to have nothing to write, its
-/// delivery is copied with [keep] without waiting: the copy is for checking
-/// later, and never delays the message. A copy that fails or runs past
-/// [keepWithin] is reported; one that runs past it may still be running,
-/// so at most [maxCopiesRunning] are, and past that a copy isn't started
-/// and is reported.
+/// Once a message is written, or found to have nothing to write, [copies]
+/// copies its delivery in the background: the copy is for checking later,
+/// and never delays the message. One that isn't kept in time is reported.
 ///
 /// Each entry is made from the message alone, so a message handed over
 /// again writes the same entries, and the logbook refuses each as a
@@ -158,50 +155,12 @@ final class RawStoreBusy extends RecordingGap {
 Future<void> Function(ReceivedMessage message) recordReceived({
   required AccountAddresses account,
   required WritesEntry write,
-  required KeepsRawDeliveries keep,
+  required RawDeliveryCopies copies,
   required void Function(MessageId id, int? part, RecordingGap gap) reportGap,
   TranslatesRelayedEvents translator = const LinkedEventTranslator(),
-  Duration keepWithin = const Duration(seconds: 5),
-  int maxCopiesRunning = 8,
 }) {
-  var copiesRunning = 0;
   return (message) async {
     void gap(RecordingGap g) => reportGap(message.id, message.part, g);
-
-    /// Starts copying [event]'s delivery, reporting how it ends.
-    void startCopy(RelayedEvent event) {
-      final sha = event.bytesSha256;
-      if (copiesRunning >= maxCopiesRunning) {
-        gap(RawStoreBusy(sha, copiesRunning));
-        return;
-      }
-      copiesRunning++;
-      final Future<void> copy;
-      try {
-        copy = keep.keep(event);
-        // Catches an Error too: a store's bug must not hold the message.
-      } on Object catch (e) {
-        copiesRunning--;
-        gap(RawDeliveryNotKept(sha, e.runtimeType));
-        return;
-      }
-      unawaited(
-        copy
-            .whenComplete(() => copiesRunning--)
-            .timeout(keepWithin)
-            .then<void>(
-              (_) {},
-              onError: (Object e) {
-                // Off the message's path, an error nothing catches would
-                // end the process, and a reporter that throws has nowhere
-                // to say so.
-                try {
-                  gap(RawDeliveryNotKept(sha, e.runtimeType));
-                } on Object catch (_) {}
-              },
-            ),
-      );
-    }
 
     final RelayedEvent event;
     try {
@@ -247,6 +206,10 @@ Future<void> Function(ReceivedMessage message) recordReceived({
           throw NotRecorded(result);
       }
     }
-    startCopy(event);
+    copies.start(
+      event,
+      onFailed: (errorType) => gap(RawDeliveryNotKept(sha, errorType)),
+      onNeverStarted: (running) => gap(RawStoreBusy(sha, running)),
+    );
   };
 }

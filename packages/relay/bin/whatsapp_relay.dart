@@ -80,6 +80,7 @@ Future<void> main() async {
     _abort('no linked device in $folderPath; link one first');
   }
 
+  final copies = RawDeliveryCopies(rawDeliveries);
   final writer = LogbookWriter(socketPath);
   final client = await Client.start(
     credentials: saved,
@@ -91,7 +92,7 @@ Future<void> main() async {
       deliver: recordReceived(
         account: addressesOf(account),
         write: writer.write,
-        keep: rawDeliveries,
+        copies: copies,
         reportGap: (id, part, gap) =>
             stderr.writeln('message $id part $part: $gap'),
       ),
@@ -125,6 +126,8 @@ Future<void> main() async {
   for (final watching in stopSignals) {
     await watching.cancel();
   }
+  // Their messages are acknowledged, so they won't come again.
+  await copies.settled;
   exit(code);
 }
 

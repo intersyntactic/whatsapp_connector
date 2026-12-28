@@ -33,8 +33,9 @@ spare number, never your own.
   them again. A copy starts only after the message's entries are written,
   so one that is handed over again is kept then, and the message never
   waits for it. A copy that fails or takes more than 5 seconds is reported
-  on stderr as `RAW DELIVERY NOT KEPT` with the sha256; at most 8 run at
-  once, and past that a copy isn't started and is reported the same way.
+  on stderr as `RAW DELIVERY NOT KEPT` with the sha256. At most 8 run at
+  once and the rest wait their turn within those 5 seconds, and the relay
+  waits for them all to be kept or reported before it stops.
 - A message the translator finds unreadable, or with nothing to admit,
   writes no entry and is still acknowledged and kept, so no such message
   can stop the session. An unreadable one is reported on stderr by its id,

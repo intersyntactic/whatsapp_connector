@@ -84,18 +84,22 @@ void main() {
   setUp(gaps.clear);
   late _Store store;
   setUp(() => store = _Store(logbook));
+  late RawDeliveryCopies copies;
 
   Future<void> Function(ReceivedMessage) deliver({
     TranslatesRelayedEvents translator = const LinkedEventTranslator(),
     int maxCopiesRunning = 8,
+    Duration keepWithin = const Duration(milliseconds: 200),
   }) => recordReceived(
     account: ours,
     write: LogbookWriter(logbook.path).write,
-    keep: store,
+    copies: copies = RawDeliveryCopies(
+      store,
+      keepWithin: keepWithin,
+      maxRunning: maxCopiesRunning,
+    ),
     reportGap: (id, part, gap) => gaps.add((id, part, gap)),
     translator: translator,
-    keepWithin: const Duration(milliseconds: 200),
-    maxCopiesRunning: maxCopiesRunning,
   );
 
   RelayedEventBytesSha256 shaOf(ReceivedMessage message) => RelayedEvent(
@@ -151,21 +155,50 @@ void main() {
     );
   });
 
-  test('past the copies allowed to run, a copy is not started and is '
+  test('a copy whose time runs out while it waits is never started, and is '
       'reported', () async {
-    store.mode = _StoreMode.hangs;
+    store.mode = _StoreMode.held;
     final record = deliver(maxCopiesRunning: 2);
     for (var n = 0; n < 3; n++) {
       await record(received(id: '3EB0AAAAAAAAAAAAAAA$n'));
     }
+    await copies.settled;
+    store.release.complete();
+    await pumpEventQueue();
     expect(store.started, 2);
     final third = received(id: '3EB0AAAAAAAAAAAAAAA2');
     expect(
-      gaps.single.$3,
+      gaps.map((g) => g.$3).whereType<RawStoreBusy>().single,
       isA<RawStoreBusy>()
           .having((g) => g.running, 'running', 2)
           .having((g) => g.bytesSha256, 'sha', shaOf(third)),
     );
+  });
+
+  test('a burst past the copies allowed to run is all kept, each in turn, '
+      'and settled waits for them', () async {
+    store.mode = _StoreMode.held;
+    final record = deliver(
+      maxCopiesRunning: 2,
+      keepWithin: const Duration(seconds: 20),
+    );
+    for (var n = 0; n < 6; n++) {
+      await record(received(id: '3EB0AAAAAAAAAAAAAAA$n'));
+    }
+    expect(store.started, 2);
+    store.release.complete();
+    await copies.settled;
+    expect(store.kept, hasLength(6));
+    expect(store.mostAtOnce, 2);
+    expect(gaps, isEmpty);
+  });
+
+  test('settled gives up on a store that hangs at the time limit, with every '
+      'copy reported', () async {
+    store.mode = _StoreMode.hangs;
+    await deliver()(received());
+    await copies.settled.timeout(const Duration(seconds: 2));
+    expect(gaps.single.$3, isA<RawDeliveryNotKept>());
   });
 
   test('a finished copy frees its place', () async {
@@ -182,7 +215,7 @@ void main() {
     final record = recordReceived(
       account: ours,
       write: LogbookWriter(logbook.path).write,
-      keep: store,
+      copies: RawDeliveryCopies(store),
       reportGap: (id, part, gap) => gap is ItemUnreadable
           ? throw StateError('stderr closed')
           : gaps.add((id, part, gap)),
@@ -503,7 +536,7 @@ final class _Throws implements TranslatesRelayedEvents {
       throw RangeError('a parser read past the end');
 }
 
-enum _StoreMode { keeps, throws, hangs }
+enum _StoreMode { keeps, held, throws, hangs }
 
 /// A raw store that notes each sha256 it keeps, with how many entries the
 /// logbook held then.
@@ -514,12 +547,23 @@ final class _Store implements KeepsRawDeliveries {
   _StoreMode mode = _StoreMode.keeps;
   final kept = <(RelayedEventBytesSha256, int)>[];
   var started = 0;
+  var mostAtOnce = 0;
+  var _now = 0;
+
+  /// Lets the copies held in [_StoreMode.held] finish.
+  final release = Completer<void>();
 
   @override
   Future<void> keep(RelayedEvent event) async {
     started++;
     switch (mode) {
       case _StoreMode.keeps:
+        kept.add((event.bytesSha256, _logbook.entries.length));
+      case _StoreMode.held:
+        _now++;
+        if (_now > mostAtOnce) mostAtOnce = _now;
+        await release.future;
+        _now--;
         kept.add((event.bytesSha256, _logbook.entries.length));
       case _StoreMode.throws:
         throw const FileSystemException('disk full');
