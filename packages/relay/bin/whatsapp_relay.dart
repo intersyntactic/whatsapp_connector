@@ -123,11 +123,12 @@ Future<void> main() async {
         break;
     }
   }
+  // Their messages are acknowledged, so they won't come again. The stop
+  // signals are still watched, so a second one doesn't cut this short.
+  await copies.settled;
   for (final watching in stopSignals) {
     await watching.cancel();
   }
-  // Their messages are acknowledged, so they won't come again.
-  await copies.settled;
   exit(code);
 }
 
